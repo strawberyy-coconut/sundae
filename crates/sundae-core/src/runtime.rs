@@ -109,18 +109,24 @@ pub trait RuntimeApp: Sized {
     /// Owner names, innermost first, used in wave-limit diagnostics.
     fn owner_chain(&self) -> Vec<String>;
 
-    /// The owner that handles a root message, for navigation conflict
-    /// diagnostics.
-    fn owner_of(&self, message: &Self::Message) -> &'static str;
-
-    /// Dispatch a root message to its owner and return the lifted command.
-    fn update(&mut self, message: Self::Message) -> Cmd<Self::Message>;
+    /// Dispatch a root message to its owner, returning that owner's name for
+    /// navigation conflict diagnostics along with the lifted command.
+    fn update(&mut self, message: Self::Message) -> (&'static str, Cmd<Self::Message>);
 
     /// Deliver one upstream message to its owner and return the lifted command.
     fn deliver_upstream(
         &mut self,
         upstream: <Self::Message as OwnerMessage>::Upstream,
     ) -> Cmd<Self::Message>;
+
+    /// Take commands produced by owner `init` functions while mounting.
+    ///
+    /// Generated runtimes surface their pending init commands here so one turn
+    /// settles update and mount effects in the same order before collecting
+    /// subscriptions.
+    fn take_init_commands(&mut self) -> Vec<Cmd<Self::Message>> {
+        Vec::new()
+    }
 
     /// Resolve the single navigation intent after the upstream drain.
     ///
@@ -253,20 +259,23 @@ pub fn run_turn<A: RuntimeApp>(
     let mut navigation = NavAccumulator::new();
     let mut tasks: Vec<Task<A::Message>> = Vec::new();
 
-    let initial_owner = app.owner_of(&message);
-    let command = app.update(message);
-    let initial_upstream = absorb(command, initial_owner, &mut navigation, &mut tasks);
+    let (initial_owner, command) = app.update(message);
+    settle_commands(
+        [(command, initial_owner)],
+        &owner_refs,
+        &mut navigation,
+        &mut tasks,
+        |upstream| app.deliver_upstream(upstream),
+    )?;
 
-    drain_upstream_waves(initial_upstream, &owner_refs, |upstream| {
-        let owner = upstream.target_name();
-        let command = app.deliver_upstream(upstream);
-        absorb(command, owner, &mut navigation, &mut tasks)
-    })?;
-
-    let history = match navigation.into_intent() {
+    let mut history = match navigation.into_intent() {
         Some(intent) => app.resolve_navigation(intent),
         None => None,
     };
+
+    if let Some(init_history) = settle_init_effects(app, &owner_refs, &mut tasks)? {
+        history = Some(init_history);
+    }
 
     let subscriptions = app.subscriptions();
     let tasks = if tasks.is_empty() {
@@ -280,6 +289,59 @@ pub fn run_turn<A: RuntimeApp>(
         subscriptions,
         history,
     })
+}
+
+/// Absorb a batch of commands, drain the upstream messages they emit in
+/// synchronous waves, and fold every resulting task and navigation intent into
+/// the shared turn accumulators.
+pub(crate) fn settle_commands<M: OwnerMessage>(
+    commands: impl IntoIterator<Item = (Cmd<M>, &'static str)>,
+    owner_refs: &[&str],
+    navigation: &mut NavAccumulator<M::Route>,
+    tasks: &mut Vec<Task<M>>,
+    mut deliver: impl FnMut(M::Upstream) -> Cmd<M>,
+) -> Result<(), WaveLimitExceeded> {
+    let mut upstream = Vec::new();
+    for (command, emitter) in commands {
+        upstream.extend(absorb(command, emitter, navigation, tasks));
+    }
+
+    drain_upstream_waves(upstream, owner_refs, |upstream| {
+        let owner = upstream.target_name();
+        let command = deliver(upstream);
+        absorb(command, owner, navigation, tasks)
+    })?;
+    Ok(())
+}
+
+/// Settle commands produced by owner `init` functions and the navigation they
+/// request, repeating while mounting owners produces more init commands.
+pub(crate) fn settle_init_effects<A: RuntimeApp>(
+    app: &mut A,
+    owner_refs: &[&str],
+    tasks: &mut Vec<Task<A::Message>>,
+) -> Result<Option<HistoryAction>, WaveLimitExceeded> {
+    let mut history = None;
+    for _ in 0..MAX_UPSTREAM_WAVES {
+        let commands = app.take_init_commands();
+        if commands.is_empty() {
+            break;
+        }
+        let mut navigation = NavAccumulator::new();
+        settle_commands(
+            commands.into_iter().map(|command| (command, "init")),
+            owner_refs,
+            &mut navigation,
+            tasks,
+            |upstream| app.deliver_upstream(upstream),
+        )?;
+        if let Some(intent) = navigation.into_intent()
+            && let Some(action) = app.resolve_navigation(intent)
+        {
+            history = Some(action);
+        }
+    }
+    Ok(history)
 }
 
 fn absorb<M: OwnerMessage>(

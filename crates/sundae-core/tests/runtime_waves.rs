@@ -148,13 +148,9 @@ impl RuntimeApp for LoopingApp {
         vec!["loop".to_owned(), "shared".to_owned()]
     }
 
-    fn owner_of(&self, _message: &LoopMsg) -> &'static str {
-        "loop"
-    }
-
-    fn update(&mut self, _message: LoopMsg) -> Cmd<LoopMsg> {
+    fn update(&mut self, _message: LoopMsg) -> (&'static str, Cmd<LoopMsg>) {
         self.updates += 1;
-        Cmd::send(LoopUpstream)
+        ("loop", Cmd::send(LoopUpstream))
     }
 
     fn deliver_upstream(&mut self, _upstream: LoopUpstream) -> Cmd<LoopMsg> {
@@ -182,4 +178,69 @@ fn run_turn_propagates_wave_cap_with_app_owner_names() {
     assert_eq!(error.limit(), MAX_UPSTREAM_WAVES);
     // One initial update plus 64 applied waves.
     assert_eq!(app.updates, MAX_UPSTREAM_WAVES + 1);
+}
+
+struct InitEffectsApp {
+    log: std::cell::RefCell<Vec<&'static str>>,
+    took_init: bool,
+}
+
+impl RuntimeApp for InitEffectsApp {
+    type Route = LoopRoute;
+    type Message = LoopMsg;
+
+    fn owner_chain(&self) -> Vec<String> {
+        vec!["page".to_owned(), "shared".to_owned()]
+    }
+
+    fn update(&mut self, _message: LoopMsg) -> (&'static str, Cmd<LoopMsg>) {
+        self.log.borrow_mut().push("update");
+        ("page", Cmd::none())
+    }
+
+    fn deliver_upstream(&mut self, _upstream: LoopUpstream) -> Cmd<LoopMsg> {
+        self.log.borrow_mut().push("upstream");
+        Cmd::none()
+    }
+
+    fn take_init_commands(&mut self) -> Vec<Cmd<LoopMsg>> {
+        if self.took_init {
+            Vec::new()
+        } else {
+            self.took_init = true;
+            self.log.borrow_mut().push("init");
+            vec![Cmd::push(LoopRoute).with_upstream(LoopUpstream)]
+        }
+    }
+
+    fn resolve_navigation(
+        &mut self,
+        _navigation: Nav<LoopRoute>,
+    ) -> Option<sundae_core::HistoryAction> {
+        self.log.borrow_mut().push("resolve");
+        Some(sundae_core::HistoryAction::Replace("/init".to_owned()))
+    }
+
+    fn subscriptions(&self) -> sundae_core::Subscription<LoopMsg> {
+        self.log.borrow_mut().push("subscriptions");
+        sundae_core::Subscription::none()
+    }
+}
+
+#[test]
+fn init_commands_settle_before_subscriptions_and_report_history() {
+    let mut app = InitEffectsApp {
+        log: Default::default(),
+        took_init: false,
+    };
+
+    let effects = run_turn(&mut app, LoopMsg).unwrap();
+    assert_eq!(
+        app.log.into_inner(),
+        ["update", "init", "upstream", "resolve", "subscriptions"]
+    );
+    assert_eq!(
+        effects.history_action(),
+        Some(&sundae_core::HistoryAction::Replace("/init".to_owned()))
+    );
 }

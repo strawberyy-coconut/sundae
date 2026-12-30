@@ -91,16 +91,17 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let page_update_arms = routes.iter().enumerate().map(|(index, route)| {
         let variant = &route.variant;
         let update_fn = &page_update_fns[index];
+        let owner = &page_owner_names[index];
         quote! {
             __PageMessage::#variant(message) => {
                 let __AnyPage::#variant(__state) = state else {
-                    return ::core::option::Option::None;
+                    return (#owner, ::core::option::Option::None);
                 };
                 let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
-                ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Page {
+                (#owner, ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Page {
                     target,
                     message: __PageMessage::#variant(__m),
-                }))
+                })))
             }
         }
     });
@@ -108,16 +109,17 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let layout_update_arms = layouts.iter().enumerate().map(|(index, layout)| {
         let variant = &layout.variant;
         let update_fn = &layout_update_fns[index];
+        let owner = &layout_owner_names[index];
         quote! {
             __LayoutMessage::#variant(message) => {
                 let __AnyLayout::#variant(__state) = state else {
-                    return ::core::option::Option::None;
+                    return (#owner, ::core::option::Option::None);
                 };
                 let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
-                ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Layout {
+                (#owner, ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Layout {
                     target,
                     message: __LayoutMessage::#variant(__m),
-                }))
+                })))
             }
         }
     });
@@ -140,17 +142,18 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         }
     };
 
-    let domain_update_arms = domains.iter().map(|domain| {
+    let domain_update_arms = domains.iter().enumerate().map(|(index, domain)| {
         let field = &domain.field;
         let state_ty = &domain.state_ty;
         let update_fn = &domain.update_fn;
         let variant = &domain.variant;
+        let owner = &domain_names[index];
         quote! {
             SharedMessage::#variant(message) => {
                 let __state: &mut #state_ty = &mut shared.#field;
                 let __ctx = #facade::__private::DomainContext;
                 let __cmd = #facade::call_update(#update_fn, __state, message, &__ctx);
-                __cmd.map_message(|__m| AppMessage::Domain(SharedMessage::#variant(__m)))
+                (#owner, __cmd.map_message(|__m| AppMessage::Domain(SharedMessage::#variant(__m))))
             }
         }
     });
@@ -180,40 +183,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote! {
             match upstream {
                 #(#split_upstream_arms),*
-            }
-        }
-    };
-
-    let owner_of_page_arms = routes.iter().enumerate().map(|(index, route)| {
-        let variant = &route.variant;
-        let owner = &page_owner_names[index];
-        quote!(__PageMessage::#variant(_) => #owner)
-    });
-    let owner_of_layout_arms = layouts.iter().enumerate().map(|(index, layout)| {
-        let variant = &layout.variant;
-        let owner = &layout_owner_names[index];
-        quote!(__LayoutMessage::#variant(_) => #owner)
-    });
-    let owner_of_domain_arms = domains.iter().enumerate().map(|(index, domain)| {
-        let variant = &domain.variant;
-        let name = &domain_names[index];
-        quote!(SharedMessage::#variant(_) => #name)
-    });
-    let owner_of_domain_body = if domains.is_empty() {
-        quote!(match *__message {})
-    } else {
-        quote! {
-            match __message {
-                #(#owner_of_domain_arms),*
-            }
-        }
-    };
-    let owner_of_layout_body = if layouts.is_empty() {
-        quote!(match *message {})
-    } else {
-        quote! {
-            match message {
-                #(#owner_of_layout_arms),*
             }
         }
     };
@@ -395,17 +364,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 #split_upstream_body
             }
 
-            fn owner_of(message: &AppMessage) -> &'static str {
-                match message {
-                    AppMessage::Root(__root) => __root.owner_name(),
-                    AppMessage::Page { message, .. } => match message {
-                        #(#owner_of_page_arms),*
-                    },
-                    AppMessage::Layout { message, .. } => #owner_of_layout_body,
-                    AppMessage::Domain(__message) => #owner_of_domain_body,
-                }
-            }
-
             fn evaluate_guard(
                 route: &Route,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
@@ -441,7 +399,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 message: __PageMessage,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
                 target: #facade::InstanceId,
-            ) -> ::core::option::Option<#facade::Cmd<AppMessage>> {
+            ) -> (&'static str, ::core::option::Option<#facade::Cmd<AppMessage>>) {
                 match message {
                     #(#page_update_arms),*
                 }
@@ -459,7 +417,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 message: __LayoutMessage,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
                 target: #facade::InstanceId,
-            ) -> ::core::option::Option<#facade::Cmd<AppMessage>> {
+            ) -> (&'static str, ::core::option::Option<#facade::Cmd<AppMessage>>) {
                 match message {
                     #(#layout_update_arms),*
                 }
@@ -468,7 +426,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn update_domain(
                 shared: &mut #shared_ty,
                 message: SharedMessage,
-            ) -> #facade::Cmd<AppMessage> {
+            ) -> (&'static str, #facade::Cmd<AppMessage>) {
                 #domain_update_body
             }
 

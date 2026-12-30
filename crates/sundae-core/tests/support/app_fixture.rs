@@ -428,53 +428,44 @@ impl FixtureApp {
         ));
     }
 
-    fn dispatch(&mut self, message: AppMessage) -> Cmd<AppMessage> {
-        match message {
+    fn dispatch(&mut self, message: AppMessage) -> (&'static str, Cmd<AppMessage>) {
+        let owner = match &message {
+            AppMessage::Page { .. } => "page",
+            AppMessage::Layout(_) => "layout",
+            AppMessage::Session(_) => "session",
+            AppMessage::Cache(_) => "cache",
+        };
+        let command = match message {
             AppMessage::Page { target, message } => {
                 if target != self.page_id {
                     self.push_log(format!("stale:page-result:{}", target.get()));
-                    return Cmd::none();
+                    return (owner, Cmd::none());
                 }
                 self.push_log(format!("update:page:{message:?}"));
                 let page_id = self.page_id;
                 let command = page_update(&mut self.page, message, &self.network);
-                command.map_owner(
-                    move |message| AppMessage::Page {
-                        target: page_id,
-                        message,
-                    },
-                    |upstream| upstream,
-                    |navigation| navigation,
-                )
+                command.map_message(move |message| AppMessage::Page {
+                    target: page_id,
+                    message,
+                })
             }
             AppMessage::Layout(message) => {
                 self.push_log(format!("update:layout:{message:?}"));
                 let command = layout_update(&mut self.layout, message);
-                command.map_owner(
-                    AppMessage::Layout,
-                    |upstream| upstream,
-                    |navigation| navigation,
-                )
+                command.map_message(AppMessage::Layout)
             }
             AppMessage::Session(message) => {
                 self.push_log(format!("update:session:{message:?}"));
                 let command = session_update(&mut self.session, message);
-                command.map_owner(
-                    AppMessage::Session,
-                    |upstream| upstream,
-                    |navigation| navigation,
-                )
+                command.map_message(AppMessage::Session)
             }
             AppMessage::Cache(message) => {
                 self.push_log(format!("update:cache:{message:?}"));
                 let command = cache_update(&mut self.cache, message, &self.network);
-                command.map_owner(
-                    AppMessage::Cache,
-                    |upstream| upstream,
-                    |navigation| navigation,
-                )
+                command.map_message(AppMessage::Cache)
             }
-        }
+        };
+        (owner, command)
     }
 }
 
@@ -486,24 +477,15 @@ impl RuntimeApp for FixtureApp {
         vec!["page".to_owned(), "layout".to_owned(), "shared".to_owned()]
     }
 
-    fn owner_of(&self, message: &AppMessage) -> &'static str {
-        match message {
-            AppMessage::Page { .. } => "page",
-            AppMessage::Layout(_) => "layout",
-            AppMessage::Session(_) => "session",
-            AppMessage::Cache(_) => "cache",
-        }
-    }
-
-    fn update(&mut self, message: AppMessage) -> Cmd<AppMessage> {
+    fn update(&mut self, message: AppMessage) -> (&'static str, Cmd<AppMessage>) {
         self.dispatch(message)
     }
 
     fn deliver_upstream(&mut self, upstream: Upstream) -> Cmd<AppMessage> {
         match upstream {
-            Upstream::Layout(message) => self.dispatch(AppMessage::Layout(message)),
-            Upstream::Session(message) => self.dispatch(AppMessage::Session(message)),
-            Upstream::Cache(message) => self.dispatch(AppMessage::Cache(message)),
+            Upstream::Layout(message) => self.dispatch(AppMessage::Layout(message)).1,
+            Upstream::Session(message) => self.dispatch(AppMessage::Session(message)).1,
+            Upstream::Cache(message) => self.dispatch(AppMessage::Cache(message)).1,
         }
     }
 

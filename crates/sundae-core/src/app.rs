@@ -14,13 +14,12 @@ use sundae_routing::{MatchError, PathTail, normalize_path, split_target};
 
 use crate::extract::{HasCaptures, HasPathTail, HasQuery, HasRouteInfo, HasShared, RouteInfo};
 use crate::runtime::{
-    HostedApp, MAX_UPSTREAM_WAVES, RuntimeApp, TurnEffects, WaveLimitExceeded,
-    drain_upstream_waves, run_turn,
+    HostedApp, RuntimeApp, TurnEffects, WaveLimitExceeded, run_turn, settle_init_effects,
 };
 use crate::{
     Cmd, Driver, Guard, GuardResolution, HasLayout, HistoryAction, HistoryEvent, InstanceId,
-    InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, NavAccumulator, OwnerMessage, RouteChain,
-    UpstreamTarget, plan_transition, resolve_guards,
+    InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, OwnerMessage, RouteChain, UpstreamTarget,
+    plan_transition, resolve_guards,
 };
 
 /// A generated route value with the metadata the runtime needs.
@@ -159,7 +158,7 @@ where
     L: LayoutLookup<T::Spec>,
 {
     fn layout(&self) -> &L {
-        L::lookup(&self.__layouts())
+        L::lookup(self.__layouts())
             .unwrap_or_else(|| panic!("layout `{}` is not mounted in this context", L::OWNER_NAME))
     }
 }
@@ -261,9 +260,6 @@ pub trait AppSpec: Sized + 'static {
         upstream: Self::Upstream,
     ) -> UpstreamParts<Self::LayoutMessage, Self::DomainMessage>;
 
-    /// The owner that handles a root message, for conflict diagnostics.
-    fn owner_of(message: &Self::Message) -> &'static str;
-
     /// Evaluate the guards attached to `route`.
     fn evaluate_guard(route: &Self::Route, context: &AppContext<'_, Self>) -> Guard<Self::Route>;
 
@@ -281,13 +277,14 @@ pub trait AppSpec: Sized + 'static {
         instance_id: InstanceId,
     ) -> (Self::PageState, Cmd<Self::Message>);
 
-    /// Update the mounted page with one page message.
+    /// Update the mounted page with one page message, returning the page's
+    /// owner name for conflict diagnostics and its command, if any.
     fn update_page(
         state: &mut Self::PageState,
         message: Self::PageMessage,
         context: &AppContext<'_, Self>,
         target: InstanceId,
-    ) -> Option<Cmd<Self::Message>>;
+    ) -> (&'static str, Option<Cmd<Self::Message>>);
 
     /// Locate the mounted layout targeted by `message`.
     fn layout_index_for_message(
@@ -295,17 +292,20 @@ pub trait AppSpec: Sized + 'static {
         message: &Self::LayoutMessage,
     ) -> Option<usize>;
 
-    /// Update one mounted layout with one layout message.
+    /// Update one mounted layout with one layout message, returning the
+    /// layout's owner name for conflict diagnostics and its command, if any.
     fn update_layout(
         state: &mut Self::LayoutState,
         message: Self::LayoutMessage,
         context: &AppContext<'_, Self>,
         target: InstanceId,
-    ) -> Option<Cmd<Self::Message>>;
+    ) -> (&'static str, Option<Cmd<Self::Message>>);
 
-    /// Update one shared domain.
-    fn update_domain(shared: &mut Self::Shared, message: Self::DomainMessage)
-    -> Cmd<Self::Message>;
+    /// Update one shared domain and return the domain's owner name.
+    fn update_domain(
+        shared: &mut Self::Shared,
+        message: Self::DomainMessage,
+    ) -> (&'static str, Cmd<Self::Message>);
 
     /// Build the active page's subscription.
     fn subscribe_page(
@@ -444,7 +444,7 @@ impl<S: AppSpec> Runtime<S> {
                 let query = split.query.unwrap_or("").to_owned();
                 let fragment = split.fragment.map(str::to_owned);
                 let _ = self.resolve_route(route, query, fragment);
-                let init_task = self.flush_init_effects().unwrap_or_else(|_| Task::none());
+                let init_task = self.settle_pending_init();
                 if init_task.units() > 0 {
                     self.pending_tasks.push(init_task);
                 }
@@ -476,7 +476,7 @@ impl<S: AppSpec> Runtime<S> {
                 let initial_location = format_location(&route.path(), &query, fragment.as_deref());
                 let initial_route = route.clone();
                 let allowed = self.resolve_route(route, query, fragment);
-                let init_task = self.flush_init_effects().unwrap_or_else(|_| Task::none());
+                let init_task = self.settle_pending_init();
                 if init_task.units() > 0 {
                     self.pending_tasks.push(init_task);
                 }
@@ -517,10 +517,6 @@ impl<S: AppSpec> Runtime<S> {
         let message: S::Message = message.into();
         let mut effects = run_turn(self, message)?;
         self.pending_history = effects.history_action().cloned();
-        let init_task = self.flush_init_effects()?;
-        if init_task.units() > 0 {
-            effects = effects.with_tasks(init_task);
-        }
         let pending = self.take_pending_tasks();
         if pending.units() > 0 {
             effects = effects.with_tasks(pending);
@@ -558,48 +554,17 @@ impl<S: AppSpec> Runtime<S> {
         &self.layouts
     }
 
-    fn flush_init_effects(&mut self) -> Result<Task<S::Message>, WaveLimitExceeded> {
-        let mut tasks: Vec<Task<S::Message>> = Vec::new();
+    fn settle_pending_init(&mut self) -> Task<S::Message> {
         let owners = <Self as RuntimeApp>::owner_chain(self);
         let owner_refs: Vec<&str> = owners.iter().map(String::as_str).collect();
-        for _ in 0..MAX_UPSTREAM_WAVES {
-            if self.pending_init.is_empty() {
-                break;
-            }
-            let commands = std::mem::take(&mut self.pending_init);
-            let mut upstream: Vec<S::Upstream> = Vec::new();
-            let mut navigation = NavAccumulator::new();
-            for command in commands {
-                let (task, more_upstream, intent) = command.into_parts();
-                if task.units() > 0 {
-                    tasks.push(task);
-                }
-                upstream.extend(more_upstream);
-                if let Some(intent) = intent {
-                    navigation.record("init", intent);
-                }
-            }
-            drain_upstream_waves(upstream, &owner_refs, |upstream| {
-                let command = <Self as RuntimeApp>::deliver_upstream(self, upstream);
-                let (task, more_upstream, intent) = command.into_parts();
-                if task.units() > 0 {
-                    tasks.push(task);
-                }
-                if let Some(intent) = intent {
-                    navigation.record("upstream", intent);
-                }
-                more_upstream
-            })?;
-            if let Some(intent) = navigation.into_intent()
-                && let Some(action) = <Self as RuntimeApp>::resolve_navigation(self, intent)
-            {
-                self.pending_history = Some(action);
-            }
+        let mut tasks: Vec<Task<S::Message>> = Vec::new();
+        if let Ok(Some(action)) = settle_init_effects(self, &owner_refs, &mut tasks) {
+            self.pending_history = Some(action);
         }
         if tasks.is_empty() {
-            Ok(Task::none())
+            Task::none()
         } else {
-            Ok(Task::batch(tasks))
+            Task::batch(tasks)
         }
     }
 
@@ -734,7 +699,7 @@ impl<S: AppSpec> Runtime<S> {
         }
     }
 
-    fn dispatch_message(&mut self, message: S::Message) -> Cmd<S::Message> {
+    fn dispatch_message(&mut self, message: S::Message) -> (&'static str, Cmd<S::Message>) {
         match S::split_message(message) {
             AppMessageParts::Root(root) => match S::split_root(root) {
                 RootDispatch::Page(message) => self.dispatch_page_message(message),
@@ -744,7 +709,7 @@ impl<S: AppSpec> Runtime<S> {
                 if self.instances.page().map(|page| page.id()) == Some(target) {
                     self.dispatch_page_message(message)
                 } else {
-                    Cmd::none()
+                    ("page", Cmd::none())
                 }
             }
             AppMessageParts::Layout { target, message } => {
@@ -756,19 +721,22 @@ impl<S: AppSpec> Runtime<S> {
                 {
                     self.dispatch_layout_message(message)
                 } else {
-                    Cmd::none()
+                    ("layout", Cmd::none())
                 }
             }
             AppMessageParts::Domain(message) => S::update_domain(&mut self.shared, message),
         }
     }
 
-    fn dispatch_page_message(&mut self, message: S::PageMessage) -> Cmd<S::Message> {
+    fn dispatch_page_message(
+        &mut self,
+        message: S::PageMessage,
+    ) -> (&'static str, Cmd<S::Message>) {
         let Some(route) = self.route.clone() else {
-            return Cmd::none();
+            return ("page", Cmd::none());
         };
         let Some(page_id) = self.instances.page().map(|page| page.id()) else {
-            return Cmd::none();
+            return ("page", Cmd::none());
         };
         let Runtime {
             shared,
@@ -779,18 +747,22 @@ impl<S: AppSpec> Runtime<S> {
             ..
         } = self;
         let Some(page) = page.as_mut() else {
-            return Cmd::none();
+            return ("page", Cmd::none());
         };
         let context = AppContext::new(shared, layouts, &route, query.as_str(), fragment.as_deref());
-        S::update_page(page, message, &context, page_id).unwrap_or_else(Cmd::none)
+        let (owner, command) = S::update_page(page, message, &context, page_id);
+        (owner, command.unwrap_or_else(Cmd::none))
     }
 
-    fn dispatch_layout_message(&mut self, message: S::LayoutMessage) -> Cmd<S::Message> {
+    fn dispatch_layout_message(
+        &mut self,
+        message: S::LayoutMessage,
+    ) -> (&'static str, Cmd<S::Message>) {
         let Some(route) = self.route.clone() else {
-            return Cmd::none();
+            return ("layout", Cmd::none());
         };
         let Some(index) = S::layout_index_for_message(&self.layouts, &message) else {
-            return Cmd::none();
+            return ("layout", Cmd::none());
         };
         let layout_id = self
             .instances
@@ -808,7 +780,8 @@ impl<S: AppSpec> Runtime<S> {
         let (before, rest) = layouts.split_at_mut(index);
         let (target, _) = rest.split_first_mut().expect("index is in bounds");
         let context = AppContext::new(shared, before, &route, query.as_str(), fragment.as_deref());
-        S::update_layout(target, message, &context, layout_id).unwrap_or_else(Cmd::none)
+        let (owner, command) = S::update_layout(target, message, &context, layout_id);
+        (owner, command.unwrap_or_else(Cmd::none))
     }
 
     fn collect_subscriptions(&self) -> Subscription<S::Message> {
@@ -882,19 +855,19 @@ impl<S: AppSpec> RuntimeApp for Runtime<S> {
             .collect()
     }
 
-    fn owner_of(&self, message: &S::Message) -> &'static str {
-        S::owner_of(message)
-    }
-
-    fn update(&mut self, message: S::Message) -> Cmd<S::Message> {
+    fn update(&mut self, message: S::Message) -> (&'static str, Cmd<S::Message>) {
         self.dispatch_message(message)
     }
 
     fn deliver_upstream(&mut self, upstream: S::Upstream) -> Cmd<S::Message> {
         match S::split_upstream(upstream) {
-            UpstreamParts::Layout(message) => self.dispatch_layout_message(message),
-            UpstreamParts::Domain(message) => S::update_domain(&mut self.shared, message),
+            UpstreamParts::Layout(message) => self.dispatch_layout_message(message).1,
+            UpstreamParts::Domain(message) => S::update_domain(&mut self.shared, message).1,
         }
+    }
+
+    fn take_init_commands(&mut self) -> Vec<Cmd<S::Message>> {
+        std::mem::take(&mut self.pending_init)
     }
 
     fn subscriptions(&self) -> Subscription<S::Message> {
@@ -1006,11 +979,7 @@ impl<T: AppHandle> RuntimeApp for T {
         <Runtime<T::Spec> as RuntimeApp>::owner_chain(&**self)
     }
 
-    fn owner_of(&self, message: &Self::Message) -> &'static str {
-        <Runtime<T::Spec> as RuntimeApp>::owner_of(&**self, message)
-    }
-
-    fn update(&mut self, message: Self::Message) -> Cmd<Self::Message> {
+    fn update(&mut self, message: Self::Message) -> (&'static str, Cmd<Self::Message>) {
         <Runtime<T::Spec> as RuntimeApp>::update(&mut **self, message)
     }
 
@@ -1019,6 +988,10 @@ impl<T: AppHandle> RuntimeApp for T {
         upstream: <Self::Message as OwnerMessage>::Upstream,
     ) -> Cmd<Self::Message> {
         <Runtime<T::Spec> as RuntimeApp>::deliver_upstream(&mut **self, upstream)
+    }
+
+    fn take_init_commands(&mut self) -> Vec<Cmd<Self::Message>> {
+        <Runtime<T::Spec> as RuntimeApp>::take_init_commands(&mut **self)
     }
 
     fn subscriptions(&self) -> Subscription<Self::Message> {
