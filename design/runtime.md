@@ -34,10 +34,12 @@ lifecycle functions as sibling items of the page/layout/domain module named in t
 
 Expansion generates the closed types — `AppUpstream` (all layout and domain messages implementing
 `UpstreamTarget`, with innermost layouts ordered before shared domains), `SharedMessage` (one variant
-per declared domain), `AppMessage` (root UI wrappers plus instance-addressed page/layout task results
-and shared domain messages), and the state/message wrapper enums. It also emits a small
-`__SundaeAppSpec` adapter describing how those types initialize, update, view, and subscribe to
-their owners.
+per declared domain), `AppMessage` (an alias for the core `RoutedMessage` envelope: root UI wrappers
+plus instance-addressed page/layout task results and shared domain messages), and the state/message
+wrapper enums. It also emits a small `__SundaeAppSpec` adapter describing how those types initialize,
+update, view, and subscribe to their owners. Owner lifecycle arms return commands and subscriptions
+in their owner-message wrapper enum; core addresses page and layout work with the live instance id
+and lifts it into the app envelope, so generated arms do not repeat target plumbing.
 
 The runtime state machine itself lives in `sundae-core` as a generic `Runtime<S: AppSpec>`, so it is
 compiled once rather than duplicated in every expansion. The generated `App` is a thin wrapper over

@@ -54,6 +54,45 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             }
         }
     });
+    let from_page_wrapper_impls =
+        page_variants
+            .iter()
+            .zip(page_msg_tys.iter())
+            .map(|(variant, msg_ty)| {
+                quote! {
+                    impl ::core::convert::From<#msg_ty> for __PageMessage {
+                        fn from(__message: #msg_ty) -> Self {
+                            Self::#variant(__message)
+                        }
+                    }
+                }
+            });
+    let from_layout_wrapper_impls =
+        layout_variants
+            .iter()
+            .zip(layout_msg_tys.iter())
+            .map(|(variant, msg_ty)| {
+                quote! {
+                    impl ::core::convert::From<#msg_ty> for __LayoutMessage {
+                        fn from(__message: #msg_ty) -> Self {
+                            Self::#variant(__message)
+                        }
+                    }
+                }
+            });
+    let from_shared_impls =
+        domain_variants
+            .iter()
+            .zip(domain_msg_tys.iter())
+            .map(|(variant, msg_ty)| {
+                quote! {
+                    impl ::core::convert::From<#msg_ty> for SharedMessage {
+                        fn from(__message: #msg_ty) -> Self {
+                            Self::#variant(__message)
+                        }
+                    }
+                }
+            });
 
     let upstream_rank_arms = layouts
         .iter()
@@ -191,27 +230,37 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
 
         #domain_message_enum
 
-        /// The app-level message enum: UI wrapper messages plus instance-addressed task results.
-        pub enum AppMessage {
-            /// A message produced by the generated UI message wrappers.
-            Root(RootMessage),
-            /// A page-owned task result addressed to a page instance.
-            Page {
-                /// Target page instance.
-                target: #facade::InstanceId,
-                /// Page message payload.
-                message: __PageMessage,
-            },
-            /// A layout-owned task result addressed to a layout instance.
-            Layout {
-                /// Target layout instance.
-                target: #facade::InstanceId,
-                /// Layout message payload.
-                message: __LayoutMessage,
-            },
-            /// A shared-domain task result.
-            Domain(SharedMessage),
+        #(#from_page_wrapper_impls)*
+        #(#from_layout_wrapper_impls)*
+        #(#from_shared_impls)*
+
+        impl #facade::OwnerMessage for RootMessage {
+            type Upstream = AppUpstream;
+            type Route = Route;
         }
+
+        impl #facade::OwnerMessage for __PageMessage {
+            type Upstream = AppUpstream;
+            type Route = Route;
+        }
+
+        impl #facade::OwnerMessage for __LayoutMessage {
+            type Upstream = AppUpstream;
+            type Route = Route;
+        }
+
+        impl #facade::OwnerMessage for SharedMessage {
+            type Upstream = AppUpstream;
+            type Route = Route;
+        }
+
+        /// The app-level message: UI wrapper messages plus instance-addressed task results.
+        pub type AppMessage = #facade::__private::RoutedMessage<
+            RootMessage,
+            __PageMessage,
+            __LayoutMessage,
+            SharedMessage,
+        >;
 
         impl ::core::convert::From<RootMessage> for AppMessage {
             fn from(message: RootMessage) -> Self {
@@ -223,11 +272,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn from(message: SharedMessage) -> Self {
                 Self::Domain(message)
             }
-        }
-
-        impl #facade::OwnerMessage for AppMessage {
-            type Upstream = AppUpstream;
-            type Route = Route;
         }
 
         impl #facade::__private::AppRoute for Route {

@@ -8,7 +8,7 @@
 
 use std::ops::{Deref, DerefMut};
 
-use iced_futures::Subscription;
+use iced_futures::{MaybeSend, Subscription};
 use iced_runtime::Task;
 use sundae_routing::{MatchError, PathTail, normalize_path, split_target};
 
@@ -43,8 +43,12 @@ pub trait RouteTable<R> {
     fn at(&self, target: &str) -> Result<R, MatchError>;
 }
 
-/// Parts of one app-level message after the generated enum match.
-pub enum AppMessageParts<R, P, L, D> {
+/// The app-level message envelope shared by generated runtimes.
+///
+/// `Root` carries UI wrapper messages, `Page` and `Layout` address task
+/// results to a live instance, and `Domain` carries shared-domain work.
+/// Generated route tables alias this type as `AppMessage`.
+pub enum RoutedMessage<R, P, L, D> {
     /// A message from the generated UI message wrappers.
     Root(R),
     /// An instance-addressed page task result.
@@ -64,6 +68,26 @@ pub enum AppMessageParts<R, P, L, D> {
     /// A shared-domain task result.
     Domain(D),
 }
+
+impl<R, P, L, D> OwnerMessage for RoutedMessage<R, P, L, D>
+where
+    R: OwnerMessage,
+    P: MaybeSend + 'static,
+    L: MaybeSend + 'static,
+    D: MaybeSend + 'static,
+{
+    type Upstream = R::Upstream;
+    type Route = R::Route;
+}
+
+/// The concrete app message type for an [`AppSpec`].
+#[doc(hidden)]
+pub type AppMessageOf<S> = RoutedMessage<
+    <S as AppSpec>::RootMessage,
+    <S as AppSpec>::PageMessage,
+    <S as AppSpec>::LayoutMessage,
+    <S as AppSpec>::DomainMessage,
+>;
 
 /// Target selected by a generated root UI message.
 pub enum RootDispatch<P, L> {
@@ -214,17 +238,15 @@ pub trait AppSpec: Sized + 'static {
     /// The generated page state container.
     type PageState: 'static;
     /// The generated root UI message enum.
-    type RootMessage;
+    type RootMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
     /// The generated page-owned message wrapper enum.
-    type PageMessage;
+    type PageMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
     /// The generated layout-owned message wrapper enum.
-    type LayoutMessage;
+    type LayoutMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
     /// The generated shared-domain message enum.
-    type DomainMessage;
+    type DomainMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
     /// The generated app-level upstream enum.
     type Upstream: UpstreamTarget + 'static;
-    /// The generated app-level message enum.
-    type Message: OwnerMessage<Route = Self::Route, Upstream = Self::Upstream>;
     /// The rendered view type for the current mount.
     type View<'a>
     where
@@ -235,16 +257,6 @@ pub trait AppSpec: Sized + 'static {
 
     /// Build the generated route matcher.
     fn new_routes() -> Self::Routes;
-
-    /// Split one app message into its generated payload.
-    fn split_message(
-        message: Self::Message,
-    ) -> AppMessageParts<
-        Self::RootMessage,
-        Self::PageMessage,
-        Self::LayoutMessage,
-        Self::DomainMessage,
-    >;
 
     /// Split one root UI message into its targeted owner payload.
     fn split_root(
@@ -263,15 +275,13 @@ pub trait AppSpec: Sized + 'static {
     fn init_layout(
         node_id: u32,
         context: &AppContext<'_, Self>,
-        instance_id: InstanceId,
-    ) -> (Self::LayoutState, Cmd<Self::Message>);
+    ) -> (Self::LayoutState, Cmd<Self::LayoutMessage>);
 
     /// Initialize the page selected by `route`.
     fn init_page(
         route: &Self::Route,
         context: &AppContext<'_, Self>,
-        instance_id: InstanceId,
-    ) -> (Self::PageState, Cmd<Self::Message>);
+    ) -> (Self::PageState, Cmd<Self::PageMessage>);
 
     /// Update the mounted page with one page message, returning the page's
     /// owner name for conflict diagnostics and its command, if any.
@@ -279,8 +289,7 @@ pub trait AppSpec: Sized + 'static {
         state: &mut Self::PageState,
         message: Self::PageMessage,
         context: &AppContext<'_, Self>,
-        target: InstanceId,
-    ) -> (&'static str, Option<Cmd<Self::Message>>);
+    ) -> (&'static str, Option<Cmd<Self::PageMessage>>);
 
     /// Locate the mounted layout targeted by `message`.
     fn layout_index_for_message(
@@ -294,31 +303,28 @@ pub trait AppSpec: Sized + 'static {
         state: &mut Self::LayoutState,
         message: Self::LayoutMessage,
         context: &AppContext<'_, Self>,
-        target: InstanceId,
-    ) -> (&'static str, Option<Cmd<Self::Message>>);
+    ) -> (&'static str, Option<Cmd<Self::LayoutMessage>>);
 
     /// Update one shared domain and return the domain's owner name.
     fn update_domain(
         shared: &mut Self::Shared,
         message: Self::DomainMessage,
-    ) -> (&'static str, Cmd<Self::Message>);
+    ) -> (&'static str, Cmd<Self::DomainMessage>);
 
     /// Build the active page's subscription.
     fn subscribe_page(
         state: &Self::PageState,
         context: &AppContext<'_, Self>,
-        instance_id: InstanceId,
-    ) -> Subscription<Self::Message>;
+    ) -> Subscription<Self::PageMessage>;
 
     /// Build one mounted layout's subscription.
     fn subscribe_layout(
         state: &Self::LayoutState,
         context: &AppContext<'_, Self>,
-        instance_id: InstanceId,
-    ) -> Subscription<Self::Message>;
+    ) -> Subscription<Self::LayoutMessage>;
 
     /// Build the persistent shared-domain subscriptions.
-    fn subscribe_domains(shared: &Self::Shared) -> Subscription<Self::Message>;
+    fn subscribe_domains(shared: &Self::Shared) -> Subscription<Self::DomainMessage>;
 
     /// Render the active page and layout chain.
     fn view<'a>(runtime: &'a Runtime<Self>) -> Option<Self::View<'a>>
@@ -342,8 +348,8 @@ pub struct Runtime<S: AppSpec> {
     tail: Option<PathTail>,
     routes: S::Routes,
     guard_loop: Option<Vec<S::Route>>,
-    pending_tasks: Vec<Task<S::Message>>,
-    pending_init: Vec<Cmd<S::Message>>,
+    pending_tasks: Vec<Task<AppMessageOf<S>>>,
+    pending_init: Vec<Cmd<AppMessageOf<S>>>,
     pending_history: Option<HistoryAction>,
 }
 
@@ -395,7 +401,7 @@ impl<S: AppSpec> Runtime<S> {
     }
 
     /// Drain tasks produced by page/layout `init` during navigation.
-    pub fn take_pending_tasks(&mut self) -> Task<S::Message> {
+    pub fn take_pending_tasks(&mut self) -> Task<AppMessageOf<S>> {
         let pending = std::mem::take(&mut self.pending_tasks);
         if pending.is_empty() {
             Task::none()
@@ -507,10 +513,10 @@ impl<S: AppSpec> Runtime<S> {
     /// Run one complete turn for a root message or addressed task result.
     pub fn update(
         &mut self,
-        message: impl Into<S::Message>,
-    ) -> Result<TurnEffects<S::Message>, WaveLimitExceeded> {
+        message: impl Into<AppMessageOf<S>>,
+    ) -> Result<TurnEffects<AppMessageOf<S>>, WaveLimitExceeded> {
         self.pending_history = None;
-        let message: S::Message = message.into();
+        let message: AppMessageOf<S> = message.into();
         let mut effects = run_turn(self, message)?;
         self.pending_history = effects.history_action().cloned();
         let pending = self.take_pending_tasks();
@@ -526,8 +532,8 @@ impl<S: AppSpec> Runtime<S> {
     pub fn update_with_driver(
         &mut self,
         driver: &mut impl Driver,
-        message: impl Into<S::Message>,
-    ) -> Result<TurnEffects<S::Message>, WaveLimitExceeded> {
+        message: impl Into<AppMessageOf<S>>,
+    ) -> Result<TurnEffects<AppMessageOf<S>>, WaveLimitExceeded> {
         let effects = self.update(message)?;
         self.flush_history(driver);
         Ok(effects)
@@ -550,10 +556,10 @@ impl<S: AppSpec> Runtime<S> {
         &self.layouts
     }
 
-    fn settle_pending_init(&mut self) -> Task<S::Message> {
+    fn settle_pending_init(&mut self) -> Task<AppMessageOf<S>> {
         let owners = <Self as RuntimeApp>::owner_chain(self);
         let owner_refs: Vec<&str> = owners.iter().map(String::as_str).collect();
-        let mut tasks: Vec<Task<S::Message>> = Vec::new();
+        let mut tasks: Vec<Task<AppMessageOf<S>>> = Vec::new();
         if let Ok(Some(action)) = settle_init_effects(self, &owner_refs, &mut tasks) {
             self.pending_history = Some(action);
         }
@@ -668,10 +674,11 @@ impl<S: AppSpec> Runtime<S> {
                     &query,
                     fragment.as_deref(),
                 );
-                S::init_layout(key.node().index(), &context, layout_instance_id)
+                S::init_layout(key.node().index(), &context)
             };
             self.layouts.push(state);
-            self.pending_init.push(command);
+            self.pending_init
+                .push(address_layout::<S>(layout_instance_id, command));
         }
 
         if self.page.is_none() {
@@ -688,27 +695,31 @@ impl<S: AppSpec> Runtime<S> {
                     &query,
                     fragment.as_deref(),
                 );
-                S::init_page(&route, &context, page_instance_id)
+                S::init_page(&route, &context)
             };
             self.page = Some(page_state);
-            self.pending_init.push(page_command);
+            self.pending_init
+                .push(address_page::<S>(page_instance_id, page_command));
         }
     }
 
-    fn dispatch_message(&mut self, message: S::Message) -> (&'static str, Cmd<S::Message>) {
-        match S::split_message(message) {
-            AppMessageParts::Root(root) => match S::split_root(root) {
+    fn dispatch_message(
+        &mut self,
+        message: AppMessageOf<S>,
+    ) -> (&'static str, Cmd<AppMessageOf<S>>) {
+        match message {
+            RoutedMessage::Root(root) => match S::split_root(root) {
                 RootDispatch::Page(message) => self.dispatch_page_message(message),
                 RootDispatch::Layout(message) => self.dispatch_layout_message(message),
             },
-            AppMessageParts::Page { target, message } => {
+            RoutedMessage::Page { target, message } => {
                 if self.instances.page().map(|page| page.id()) == Some(target) {
                     self.dispatch_page_message(message)
                 } else {
                     ("page", Cmd::none())
                 }
             }
-            AppMessageParts::Layout { target, message } => {
+            RoutedMessage::Layout { target, message } => {
                 if self
                     .instances
                     .layouts()
@@ -720,14 +731,17 @@ impl<S: AppSpec> Runtime<S> {
                     ("layout", Cmd::none())
                 }
             }
-            AppMessageParts::Domain(message) => S::update_domain(&mut self.shared, message),
+            RoutedMessage::Domain(message) => {
+                let (owner, command) = S::update_domain(&mut self.shared, message);
+                (owner, address_domain::<S>(command))
+            }
         }
     }
 
     fn dispatch_page_message(
         &mut self,
         message: S::PageMessage,
-    ) -> (&'static str, Cmd<S::Message>) {
+    ) -> (&'static str, Cmd<AppMessageOf<S>>) {
         let Some(route) = self.route.clone() else {
             return ("page", Cmd::none());
         };
@@ -746,14 +760,19 @@ impl<S: AppSpec> Runtime<S> {
             return ("page", Cmd::none());
         };
         let context = AppContext::new(shared, layouts, &route, query.as_str(), fragment.as_deref());
-        let (owner, command) = S::update_page(page, message, &context, page_id);
-        (owner, command.unwrap_or_else(Cmd::none))
+        let (owner, command) = S::update_page(page, message, &context);
+        (
+            owner,
+            command
+                .map(|command| address_page::<S>(page_id, command))
+                .unwrap_or_else(Cmd::none),
+        )
     }
 
     fn dispatch_layout_message(
         &mut self,
         message: S::LayoutMessage,
-    ) -> (&'static str, Cmd<S::Message>) {
+    ) -> (&'static str, Cmd<AppMessageOf<S>>) {
         let Some(route) = self.route.clone() else {
             return ("layout", Cmd::none());
         };
@@ -776,12 +795,17 @@ impl<S: AppSpec> Runtime<S> {
         let (before, rest) = layouts.split_at_mut(index);
         let (target, _) = rest.split_first_mut().expect("index is in bounds");
         let context = AppContext::new(shared, before, &route, query.as_str(), fragment.as_deref());
-        let (owner, command) = S::update_layout(target, message, &context, layout_id);
-        (owner, command.unwrap_or_else(Cmd::none))
+        let (owner, command) = S::update_layout(target, message, &context);
+        (
+            owner,
+            command
+                .map(|command| address_layout::<S>(layout_id, command))
+                .unwrap_or_else(Cmd::none),
+        )
     }
 
-    fn collect_subscriptions(&self) -> Subscription<S::Message> {
-        let mut subscriptions: Vec<Subscription<S::Message>> = Vec::new();
+    fn collect_subscriptions(&self) -> Subscription<AppMessageOf<S>> {
+        let mut subscriptions: Vec<Subscription<AppMessageOf<S>>> = Vec::new();
         if let (Some(route), Some(page)) = (self.route.as_ref(), self.page.as_ref()) {
             let context = AppContext::new(
                 &self.shared,
@@ -791,15 +815,65 @@ impl<S: AppSpec> Runtime<S> {
                 self.fragment.as_deref(),
             );
             let page_id = self.instances.page().expect("mounted page instance").id();
-            subscriptions.push(S::subscribe_page(page, &context, page_id));
+            subscriptions.push(address_page_subscription::<S>(
+                page_id,
+                S::subscribe_page(page, &context),
+            ));
             for (index, layout) in self.layouts.iter().enumerate() {
                 let layout_id = self.instances.layouts()[index].id();
-                subscriptions.push(S::subscribe_layout(layout, &context, layout_id));
+                subscriptions.push(address_layout_subscription::<S>(
+                    layout_id,
+                    S::subscribe_layout(layout, &context),
+                ));
             }
         }
-        subscriptions.push(S::subscribe_domains(&self.shared));
+        subscriptions.push(address_domain_subscription::<S>(S::subscribe_domains(
+            &self.shared,
+        )));
         Subscription::batch(subscriptions)
     }
+}
+
+fn address_page<S: AppSpec>(
+    target: InstanceId,
+    command: Cmd<S::PageMessage>,
+) -> Cmd<AppMessageOf<S>> {
+    command.map_message(move |message| RoutedMessage::Page { target, message })
+}
+
+fn address_layout<S: AppSpec>(
+    target: InstanceId,
+    command: Cmd<S::LayoutMessage>,
+) -> Cmd<AppMessageOf<S>> {
+    command.map_message(move |message| RoutedMessage::Layout { target, message })
+}
+
+fn address_domain<S: AppSpec>(command: Cmd<S::DomainMessage>) -> Cmd<AppMessageOf<S>> {
+    command.map_message(RoutedMessage::Domain)
+}
+
+fn address_page_subscription<S: AppSpec>(
+    target: InstanceId,
+    subscription: Subscription<S::PageMessage>,
+) -> Subscription<AppMessageOf<S>> {
+    subscription
+        .with(target)
+        .map(|(target, message)| RoutedMessage::Page { target, message })
+}
+
+fn address_layout_subscription<S: AppSpec>(
+    target: InstanceId,
+    subscription: Subscription<S::LayoutMessage>,
+) -> Subscription<AppMessageOf<S>> {
+    subscription
+        .with(target)
+        .map(|(target, message)| RoutedMessage::Layout { target, message })
+}
+
+fn address_domain_subscription<S: AppSpec>(
+    subscription: Subscription<S::DomainMessage>,
+) -> Subscription<AppMessageOf<S>> {
+    subscription.map(RoutedMessage::Domain)
 }
 
 impl<S: AppSpec> HasShared for Runtime<S> {
@@ -842,7 +916,7 @@ impl<S: AppSpec> HasRouteInfo for Runtime<S> {
 
 impl<S: AppSpec> RuntimeApp for Runtime<S> {
     type Route = S::Route;
-    type Message = S::Message;
+    type Message = AppMessageOf<S>;
 
     fn owner_chain(&self) -> Vec<String> {
         S::OWNER_CHAIN
@@ -851,22 +925,25 @@ impl<S: AppSpec> RuntimeApp for Runtime<S> {
             .collect()
     }
 
-    fn update(&mut self, message: S::Message) -> (&'static str, Cmd<S::Message>) {
+    fn update(&mut self, message: AppMessageOf<S>) -> (&'static str, Cmd<AppMessageOf<S>>) {
         self.dispatch_message(message)
     }
 
-    fn deliver_upstream(&mut self, upstream: S::Upstream) -> Cmd<S::Message> {
+    fn deliver_upstream(&mut self, upstream: S::Upstream) -> Cmd<AppMessageOf<S>> {
         match S::split_upstream(upstream) {
             UpstreamParts::Layout(message) => self.dispatch_layout_message(message).1,
-            UpstreamParts::Domain(message) => S::update_domain(&mut self.shared, message).1,
+            UpstreamParts::Domain(message) => {
+                let (_, command) = S::update_domain(&mut self.shared, message);
+                address_domain::<S>(command)
+            }
         }
     }
 
-    fn take_init_commands(&mut self) -> Vec<Cmd<S::Message>> {
+    fn take_init_commands(&mut self) -> Vec<Cmd<AppMessageOf<S>>> {
         std::mem::take(&mut self.pending_init)
     }
 
-    fn subscriptions(&self) -> Subscription<S::Message> {
+    fn subscriptions(&self) -> Subscription<AppMessageOf<S>> {
         self.collect_subscriptions()
     }
 
@@ -898,7 +975,7 @@ impl<S: AppSpec> HostedApp for Runtime<S> {
         Runtime::location(self)
     }
 
-    fn take_pending_tasks(&mut self) -> Task<S::Message> {
+    fn take_pending_tasks(&mut self) -> Task<AppMessageOf<S>> {
         Runtime::take_pending_tasks(self)
     }
 
@@ -908,8 +985,8 @@ impl<S: AppSpec> HostedApp for Runtime<S> {
 
     fn update_with_effects(
         &mut self,
-        message: S::Message,
-    ) -> Result<TurnEffects<S::Message>, WaveLimitExceeded> {
+        message: AppMessageOf<S>,
+    ) -> Result<TurnEffects<AppMessageOf<S>>, WaveLimitExceeded> {
         Runtime::update(self, message)
     }
 
@@ -969,7 +1046,7 @@ impl<T: AppHandle> HasRouteInfo for T {
 
 impl<T: AppHandle> RuntimeApp for T {
     type Route = <T::Spec as AppSpec>::Route;
-    type Message = <T::Spec as AppSpec>::Message;
+    type Message = AppMessageOf<T::Spec>;
 
     fn owner_chain(&self) -> Vec<String> {
         <Runtime<T::Spec> as RuntimeApp>::owner_chain(&**self)

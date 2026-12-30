@@ -52,11 +52,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote! {
             #node_id => {
                 let (__state, __cmd) = #facade::call_init(#init_fn, __ctx);
-                let __cmd = __cmd.map_message(move |__m| AppMessage::Layout {
-                    target: __layout_instance_id,
-                    message: __LayoutMessage::#variant(__m),
-                });
-                (__AnyLayout::#variant(__state), __cmd)
+                (__AnyLayout::#variant(__state), __cmd.map_into())
             }
         }
     });
@@ -72,11 +68,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote! {
             #pattern => {
                 let (__state, __cmd) = #facade::call_init(#init_fn, __ctx);
-                let __cmd = __cmd.map_message(move |__m| AppMessage::Page {
-                    target: __page_instance_id,
-                    message: __PageMessage::#variant(__m),
-                });
-                (__AnyPage::#variant(__state), __cmd)
+                (__AnyPage::#variant(__state), __cmd.map_into())
             }
         }
     });
@@ -98,10 +90,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                     return (#owner, ::core::option::Option::None);
                 };
                 let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
-                (#owner, ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Page {
-                    target,
-                    message: __PageMessage::#variant(__m),
-                })))
+                (#owner, ::core::option::Option::Some(__cmd.map_into()))
             }
         }
     });
@@ -116,10 +105,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                     return (#owner, ::core::option::Option::None);
                 };
                 let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
-                (#owner, ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Layout {
-                    target,
-                    message: __LayoutMessage::#variant(__m),
-                })))
+                (#owner, ::core::option::Option::Some(__cmd.map_into()))
             }
         }
     });
@@ -152,7 +138,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             SharedMessage::#variant(message) => {
                 let __state: &mut #state_ty = &mut shared.#field;
                 let __cmd = #update_fn(__state, message);
-                (#owner, __cmd.map_message(|__m| AppMessage::Domain(SharedMessage::#variant(__m))))
+                (#owner, __cmd.map_into())
             }
         }
     });
@@ -191,13 +177,8 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         let subscriptions_fn = &page_subscription_fns[index];
         quote! {
             __AnyPage::#page_variant(__state) => {
-                let __subscription = #facade::call_subscriptions(#subscriptions_fn, __state, __ctx);
-                __subscription
-                    .with(__instance_id)
-                    .map(|(__target, __message)| AppMessage::Page {
-                        target: __target,
-                        message: __PageMessage::#page_variant(__message),
-                    })
+                #facade::call_subscriptions(#subscriptions_fn, __state, __ctx)
+                    .map(::core::convert::Into::into)
             }
         }
     });
@@ -206,13 +187,8 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         let subscriptions_fn = &layout_subscription_fns[index];
         quote! {
             __AnyLayout::#layout_variant(__state) => {
-                let __subscription = #facade::call_subscriptions(#subscriptions_fn, __state, __ctx);
-                __subscription
-                    .with(__instance_id)
-                    .map(|(__target, __message)| AppMessage::Layout {
-                        target: __target,
-                        message: __LayoutMessage::#layout_variant(__message),
-                    })
+                #facade::call_subscriptions(#subscriptions_fn, __state, __ctx)
+                    .map(::core::convert::Into::into)
             }
         }
     });
@@ -228,15 +204,10 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let domain_subscription_blocks = domains.iter().map(|domain| {
         let field = &domain.field;
         let subscriptions_fn = &domain.subscriptions_fn;
-        let variant = &domain.variant;
         quote! {
             {
                 let __subscription = #subscriptions_fn(&shared.#field);
-                __subscriptions.push(
-                    __subscription.map(|__message| {
-                        AppMessage::Domain(SharedMessage::#variant(__message))
-                    }),
-                );
+                __subscriptions.push(__subscription.map(::core::convert::Into::into));
             }
         }
     });
@@ -299,7 +270,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             type LayoutMessage = __LayoutMessage;
             type DomainMessage = SharedMessage;
             type Upstream = AppUpstream;
-            type Message = AppMessage;
             type View<'a> = #facade::Element<'a, AppMessage>
             where
                 Self: 'a;
@@ -319,30 +289,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 match app.__page() {
                     #(#view_arms,)*
                     ::core::option::Option::None => ::core::option::Option::None,
-                }
-            }
-
-            fn split_message(
-                message: AppMessage,
-            ) -> #facade::__private::AppMessageParts<
-                RootMessage,
-                __PageMessage,
-                __LayoutMessage,
-                SharedMessage,
-            > {
-                match message {
-                    AppMessage::Root(__root) => {
-                        #facade::__private::AppMessageParts::Root(__root)
-                    }
-                    AppMessage::Page { target, message } => {
-                        #facade::__private::AppMessageParts::Page { target, message }
-                    }
-                    AppMessage::Layout { target, message } => {
-                        #facade::__private::AppMessageParts::Layout { target, message }
-                    }
-                    AppMessage::Domain(__message) => {
-                        #facade::__private::AppMessageParts::Domain(__message)
-                    }
                 }
             }
 
@@ -370,8 +316,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn init_layout(
                 node_id: u32,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-                __layout_instance_id: #facade::InstanceId,
-            ) -> (__AnyLayout, #facade::Cmd<AppMessage>) {
+            ) -> (__AnyLayout, #facade::Cmd<__LayoutMessage>) {
                 match node_id {
                     #(#layout_init_arms)*
                     _ => unreachable!("route chain referenced an unknown layout node"),
@@ -381,8 +326,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn init_page(
                 route: &Route,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-                __page_instance_id: #facade::InstanceId,
-            ) -> (__AnyPage, #facade::Cmd<AppMessage>) {
+            ) -> (__AnyPage, #facade::Cmd<__PageMessage>) {
                 match route {
                     #(#page_init_arms),*
                 }
@@ -392,8 +336,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 state: &mut __AnyPage,
                 message: __PageMessage,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-                target: #facade::InstanceId,
-            ) -> (&'static str, ::core::option::Option<#facade::Cmd<AppMessage>>) {
+            ) -> (&'static str, ::core::option::Option<#facade::Cmd<__PageMessage>>) {
                 match message {
                     #(#page_update_arms),*
                 }
@@ -410,8 +353,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 state: &mut __AnyLayout,
                 message: __LayoutMessage,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-                target: #facade::InstanceId,
-            ) -> (&'static str, ::core::option::Option<#facade::Cmd<AppMessage>>) {
+            ) -> (&'static str, ::core::option::Option<#facade::Cmd<__LayoutMessage>>) {
                 match message {
                     #(#layout_update_arms),*
                 }
@@ -420,15 +362,14 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn update_domain(
                 shared: &mut #shared_ty,
                 message: SharedMessage,
-            ) -> (&'static str, #facade::Cmd<AppMessage>) {
+            ) -> (&'static str, #facade::Cmd<SharedMessage>) {
                 #domain_update_body
             }
 
             fn subscribe_page(
                 state: &__AnyPage,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-                __instance_id: #facade::InstanceId,
-            ) -> #facade::Subscription<AppMessage> {
+            ) -> #facade::Subscription<__PageMessage> {
                 match state {
                     #(#page_subscription_arms),*
                 }
@@ -437,16 +378,15 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn subscribe_layout(
                 state: &__AnyLayout,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-                __instance_id: #facade::InstanceId,
-            ) -> #facade::Subscription<AppMessage> {
+            ) -> #facade::Subscription<__LayoutMessage> {
                 #layout_subscription_body
             }
 
             fn subscribe_domains(
                 shared: &#shared_ty,
-            ) -> #facade::Subscription<AppMessage> {
+            ) -> #facade::Subscription<SharedMessage> {
                 let mut __subscriptions: ::std::vec::Vec<
-                    #facade::Subscription<AppMessage>,
+                    #facade::Subscription<SharedMessage>,
                 > = ::std::vec::Vec::new();
                 #(#domain_subscription_blocks)*
                 #facade::Subscription::batch(__subscriptions)

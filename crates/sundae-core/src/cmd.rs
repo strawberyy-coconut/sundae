@@ -460,6 +460,19 @@ impl<M: OwnerMessage> Cmd<M> {
         }
     }
 
+    /// Convert an owner's command into a command at a wrapping message type
+    /// through `Into`, preserving upstream messages and navigation intents.
+    ///
+    /// Generated glue uses this to lift page, layout, and domain commands
+    /// into their wrapper enums without repeating a mapping closure per arm.
+    pub fn map_into<O>(self) -> Cmd<O>
+    where
+        O: OwnerMessage<Upstream = M::Upstream, Route = M::Route>,
+        M: Into<O>,
+    {
+        self.map_message(Into::into)
+    }
+
     /// Convert an owner's command into a command at a wrapping owner.
     ///
     /// Generated glue uses this to lift a page, layout, or domain command into
