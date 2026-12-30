@@ -20,7 +20,6 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 futures = "0.3"
 globset = "0.4"
-arboard = { version = "3", default-features = false }
 command-group = "5"
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "thread-pool", "x11", "wayland"] }
 iced-futures = { package = "iced_futures", version = "=0.14.0" }
@@ -43,14 +42,10 @@ sundae-routing = { path = "crates/sundae-routing" }
 sundae-target = { path = "crates/sundae-target" }
 sundae-web-target = { path = "crates/sundae-targets/web" }
 syn = { version = "2", features = ["full", "extra-traits"] }
-rustls = { version = "0.23", default-features = false, features = ["std", "aws-lc-rs"] }
 toml = "0.8"
 trybuild = "1"
-ureq = { version = "3", default-features = false, features = ["rustls"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-web-sys = "0.3"
 walkdir = "2"
 
 [workspace.lints.rust]

@@ -271,51 +271,29 @@ pub mod shell {
 
 pub mod home {
     use sundae::widget::{button, column, text};
-    use sundae::{Capabilities, Cmd, Task, View};
+    use sundae::{Cmd, View};
 
     use super::counter;
 
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Page {
         pub local_clicks: u32,
-        pub started_at: u64,
     }
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub enum Message {
         LocalClick,
         SharedClick,
-        Save,
-        Saved,
     }
 
-    pub fn init(capabilities: Capabilities) -> (Page, Cmd<Message>) {
-        (
-            Page {
-                local_clicks: 0,
-                started_at: capabilities.clock().now_millis(),
-            },
-            Cmd::none(),
-        )
+    pub fn init() -> (Page, Cmd<Message>) {
+        (Page::default(), Cmd::none())
     }
 
-    pub fn update(
-        state: &mut Page,
-        message: Message,
-        capabilities: Capabilities,
-    ) -> Cmd<Message> {
+    pub fn update(state: &mut Page, message: Message) -> Cmd<Message> {
         match message {
             Message::LocalClick => state.local_clicks += 1,
             Message::SharedClick => return Cmd::send(super::counter::Message::Increment),
-            Message::Save => {
-                let storage = capabilities.storage();
-                let value = state.local_clicks.to_string().into_bytes();
-                return Cmd::task(Task::future(async move {
-                    let _ = storage.set("starter/local_clicks".to_owned(), value).await;
-                    Message::Saved
-                }));
-            }
-            Message::Saved => {}
         }
         Cmd::none()
     }
@@ -343,16 +321,11 @@ pub mod home {
             button(text("Shared +1"))
                 .on_press(Message::SharedClick)
                 .into();
-        let save_button: View<Message> =
-            button(text("Save"))
-                .on_press(Message::Save)
-                .into();
         column([
             local,
             local_button,
             shared,
             shared_button,
-            save_button,
         ])
         .spacing(8)
         .into()

@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use sundae_routing::{PathTail, split_target};
 
 use crate::capture::decode_captures;
-use crate::{Capabilities, Cmd, OwnerMessage};
+use crate::{Cmd, OwnerMessage};
 
 /// A read-only input extracted from an application context for one call.
 ///
@@ -41,18 +41,6 @@ pub trait HasShared {
 
     /// Borrow the shared state.
     fn shared(&self) -> &Self::Shared;
-}
-
-/// A context that carries the target-provided capability environment.
-pub trait HasCapabilities {
-    /// Borrow the capability environment.
-    fn capabilities(&self) -> &Capabilities;
-}
-
-impl<'a, C: HasCapabilities> Extractor<'a, C> for Capabilities {
-    fn extract(context: &'a C) -> Self {
-        context.capabilities().clone()
-    }
 }
 
 /// A context that exposes the matched route's ordered capture values.

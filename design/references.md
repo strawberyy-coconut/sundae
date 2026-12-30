@@ -8,7 +8,7 @@ every part of that project.
 - [iced](https://github.com/iced-rs/iced) — the runtime, element model, widgets, and renderers Sundae
   builds on. The design is based on iced 0.14, current at the time of writing.
 - iced issue [#282](https://github.com/iced-rs/iced/issues/282) — accessibility discussion. Relevant
-  to what the kit can honestly promise and what native platform integration still lacks.
+  to what Sundae and iced can honestly promise and what native platform integration still lacks.
 - [`iced_page_router`](https://crates.io/crates/iced_page_router) — an earlier page-router approach
   for iced. Useful as a small example of routing above the runtime, and as a contrast to generated,
   tree-owned layouts.

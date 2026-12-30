@@ -5,13 +5,79 @@
 //! generate later. No iced widgets or windows are involved.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::future::Future;
+use std::sync::{Arc, Mutex};
 
-use sundae_core::testing::FakeEnvironment;
+use futures::channel::oneshot;
 use sundae_core::{
-    Capabilities, Cmd, HistoryAction, HttpRequest, InstanceId, InstanceIdAllocator, Nav,
-    OwnerMessage, RuntimeApp, Subscription, Task, UpstreamTarget,
+    Cmd, HistoryAction, InstanceId, InstanceIdAllocator, Nav, OwnerMessage, RuntimeApp,
+    Subscription, Task, UpstreamTarget,
 };
+
+/// A test-owned stand-in for a platform HTTP client.
+///
+/// Each request stays pending until the test responds to it, which lets tests
+/// hold work in flight across navigation and deliver results late without any
+/// capability traits.
+#[derive(Clone, Default)]
+pub struct TestNetwork {
+    pending: Arc<Mutex<VecDeque<PendingRequest>>>,
+}
+
+/// One in-flight request captured by [`TestNetwork`].
+pub struct PendingRequest {
+    /// Request URL.
+    pub url: String,
+    responder: oneshot::Sender<Result<String, String>>,
+}
+
+impl PendingRequest {
+    /// Complete the request with `result`.
+    pub fn respond(self, result: Result<String, String>) -> bool {
+        self.responder.send(result).is_ok()
+    }
+}
+
+impl TestNetwork {
+    /// Create an empty network.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Number of requests currently waiting for a response.
+    pub fn pending_count(&self) -> usize {
+        self.pending.lock().expect("network lock poisoned").len()
+    }
+
+    /// Take the oldest pending request.
+    pub fn take_pending(&self) -> Option<PendingRequest> {
+        self.pending
+            .lock()
+            .expect("network lock poisoned")
+            .pop_front()
+    }
+
+    /// Issue a request that resolves when the test responds to it.
+    pub fn get(
+        &self,
+        url: impl Into<String>,
+    ) -> impl Future<Output = Result<String, String>> + 'static {
+        let (responder, receiver) = oneshot::channel();
+        self.pending
+            .lock()
+            .expect("network lock poisoned")
+            .push_back(PendingRequest {
+                url: url.into(),
+                responder,
+            });
+        async move {
+            receiver.await.unwrap_or_else(|_| {
+                Err("request was cancelled before a response arrived".to_owned())
+            })
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -174,21 +240,15 @@ impl CacheState {
 pub fn cache_update(
     state: &mut CacheState,
     message: CacheMsg,
-    capabilities: &Capabilities,
+    network: &TestNetwork,
 ) -> Cmd<CacheMsg> {
     match message {
         CacheMsg::EnsureProfile(user_id) => match state.get(user_id) {
             LoadState::Idle | LoadState::Failed(_) => {
                 state.set(user_id, LoadState::Loading);
-                let http = capabilities.http();
-                let response = http.execute(HttpRequest::get(format!("/users/{user_id}")));
+                let response = network.get(format!("/users/{user_id}"));
                 let task = Task::future(async move {
-                    let result = match response.await {
-                        Ok(response) => {
-                            String::from_utf8(response.body).map_err(|error| error.to_string())
-                        }
-                        Err(error) => Err(error.message),
-                    };
+                    let result = response.await;
                     CacheMsg::ProfileLoaded(user_id, result)
                 });
                 Cmd::task(task)
@@ -246,11 +306,7 @@ fn page_init(route: &Route, cache: &CacheState) -> PageState {
     }
 }
 
-pub fn page_update(
-    state: &mut PageState,
-    message: PageMsg,
-    capabilities: &Capabilities,
-) -> Cmd<PageMsg> {
+pub fn page_update(state: &mut PageState, message: PageMsg, network: &TestNetwork) -> Cmd<PageMsg> {
     match message {
         PageMsg::Load => {
             let PageState::Profile { user_id, load } = state else {
@@ -258,15 +314,9 @@ pub fn page_update(
             };
             *load = LoadState::Loading;
             let user_id = *user_id;
-            let http = capabilities.http();
-            let response = http.execute(HttpRequest::get(format!("/users/{user_id}")));
+            let response = network.get(format!("/users/{user_id}"));
             let task = Task::future(async move {
-                let result = match response.await {
-                    Ok(response) => {
-                        String::from_utf8(response.body).map_err(|error| error.to_string())
-                    }
-                    Err(error) => Err(error.message),
-                };
+                let result = response.await;
                 PageMsg::Loaded(result)
             });
             Cmd::task(task)
@@ -318,12 +368,13 @@ pub struct FixtureApp {
     pub route: Route,
     page_id: InstanceId,
     allocator: InstanceIdAllocator,
-    capabilities: Capabilities,
+    /// Pending requests issued by fixture tasks.
+    pub network: TestNetwork,
     log: RefCell<Vec<String>>,
 }
 
 impl FixtureApp {
-    pub fn new(environment: &FakeEnvironment) -> Self {
+    pub fn new() -> Self {
         let mut allocator = InstanceIdAllocator::new();
         let page_id = allocator.allocate();
         let app = Self {
@@ -334,7 +385,7 @@ impl FixtureApp {
             route: Route::Home,
             page_id,
             allocator,
-            capabilities: environment.capabilities(),
+            network: TestNetwork::new(),
             log: RefCell::new(Vec::new()),
         };
         app.push_log(format!("mount:page#{}:{:?}", page_id.get(), Route::Home));
@@ -386,7 +437,7 @@ impl FixtureApp {
                 }
                 self.push_log(format!("update:page:{message:?}"));
                 let page_id = self.page_id;
-                let command = page_update(&mut self.page, message, &self.capabilities);
+                let command = page_update(&mut self.page, message, &self.network);
                 command.map_owner(
                     move |message| AppMessage::Page {
                         target: page_id,
@@ -416,7 +467,7 @@ impl FixtureApp {
             }
             AppMessage::Cache(message) => {
                 self.push_log(format!("update:cache:{message:?}"));
-                let command = cache_update(&mut self.cache, message, &self.capabilities);
+                let command = cache_update(&mut self.cache, message, &self.network);
                 command.map_owner(
                     AppMessage::Cache,
                     |upstream| upstream,

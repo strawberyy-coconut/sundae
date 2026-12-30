@@ -29,7 +29,7 @@ The rule for placing state is: **lift it to the nearest persistent owner that ne
 | Data and UI state shared by a section’s pages | That layout |
 | Form contents, selection, loading state used by one page | Page |
 | Shareable filters, search, pagination position | Route or URL |
-| Window and browser facts, HTTP, storage, clock | Target capability |
+| HTTP, storage, clock, clipboard, platform dialogs | Application-owned platform code |
 | Hover, focus, scroll position | iced widget state |
 
 Keeping shareable state in the route means it remains bookmarkable and participates in history. It
@@ -156,20 +156,23 @@ Each domain chooses its own key for in-flight and cached work, such as a `UserId
 Core offers no query library or generic request cache in the first version; a small `LoadState<T>`
 helper can be added only if repeated domain implementations show the same shape.
 
-## Services are capabilities, not state
+## Platform I/O is application code, not framework state
 
-HTTP clients, storage, clocks, random sources, and platform APIs are capabilities supplied by the
-target environment. They are passed explicitly to code constructing tasks and replaced by fakes in
-tests. They are not stored in `Shared` or exposed through ambient singletons.
+Sundae supplies no capability traits or target-provided service environment (D62). HTTP clients,
+storage, clocks, clipboard access, and other platform APIs are ordinary dependencies of the
+application, written against the crates that fit each target (`gloo`, `web-sys`, `ureq`, `arboard`,
+and similar). A cross-target app wraps them behind its own `cfg`-selected functions or a small
+application-owned module and constructs tasks with `Cmd::task(Task::future(...))`.
 
-An observable result produced by a service belongs in a state domain. The client that performs the
-operation does not. This keeps state deterministic and independent of the platform.
+An observable result produced by platform I/O belongs in a state domain. The client that performs
+the operation does not. This keeps state deterministic and independent of the platform, and lets
+tests substitute plain async channels or fake futures at the application boundary.
 
-Persistence is explicit through an async storage capability with namespaced operations. A domain
-hydrates and saves through that capability and owns its versioned representation and migrations.
-Hydration starts as a task at application startup and renders an explicit loading state; it never
-blocks the first render. `Shared` is not automatically serialized, and a state tree is not assumed
-to be stable across releases.
+Persistence follows the same rule: a domain hydrates and saves through the application's own
+storage code and owns its versioned representation and migrations. Hydration starts as a task at
+application startup and renders an explicit loading state; it never blocks the first render.
+`Shared` is not automatically serialized, and a state tree is not assumed to be stable across
+releases.
 
 ## Development inspection
 
@@ -204,5 +207,5 @@ does not mutate the history directly.
 
 Each domain and layout reducer is testable in isolation. Page and layout views can be rendered by
 constructing the extractor values they ask for, such as borrowed view fakes and scope handles. At
-the app level, a memory history driver and fake capabilities allow an integration test to drive
+the app level, a memory history driver and test-owned async channels allow an integration test to drive
 messages, inspect shared and layout state, and assert on rendered output without globals.

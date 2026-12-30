@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Headless Chromium smoke checks for the generated web starter and capabilities.
+"""Headless Chromium smoke check for the generated web starter.
 
-Kept dependency-free (stdlib only): starts two localhost static servers and
-drives chromedriver through its WebDriver HTTP API. Prints one compact JSON
-object prefixed with ``RESULT=`` and exits non-zero if any check fails.
+Kept dependency-free (stdlib only): serves the built starter from a localhost
+static server and drives chromedriver through its WebDriver HTTP API. Prints
+one compact JSON object prefixed with ``RESULT=`` and exits non-zero if any
+check fails.
 """
 
 import argparse
@@ -116,27 +117,6 @@ class WebDriver:
         )
         return response.get("value")
 
-    def grant_permissions(self, session_id, origin):
-        try:
-            self._request(
-                "POST",
-                f"/session/{session_id}/goog/cdp/execute",
-                {
-                    "cmd": "Browser.grantPermissions",
-                    "params": {
-                        "origin": origin,
-                        "permissions": [
-                            "clipboardReadWrite",
-                            "clipboardSanitizedWrite",
-                        ],
-                    },
-                },
-            )
-        except Exception:
-            # Permission granting is best-effort; the capability result still
-            # reports whether the browser clipboard actually worked.
-            pass
-
     def wait_for(self, session_id, description, script, timeout=30):
         deadline = time.time() + timeout
         last = None
@@ -185,26 +165,6 @@ def check_starter(driver, session_id, starter_url):
     return result
 
 
-def check_capabilities(driver, session_id, caps_url):
-    driver.navigate(session_id, caps_url)
-    driver.wait_for(
-        session_id,
-        "capability fixture ready",
-        "return window.__ready !== undefined && window.__ping === 'pong';",
-    )
-    driver.execute(session_id, "document.getElementById('run').click(); return true;")
-    raw = driver.wait_for(
-        session_id,
-        "capability run result",
-        "return window.__capResult || null;",
-    )
-    try:
-        capabilities = json.loads(raw)
-    except Exception:
-        capabilities = {"error": f"invalid capability result: {raw!r}"}
-    return capabilities
-
-
 def compact(value):
     return json.dumps(value, separators=(",", ":"), sort_keys=True)
 
@@ -212,7 +172,6 @@ def compact(value):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--starter-dist", required=True)
-    parser.add_argument("--caps-dist", required=True)
     parser.add_argument("--chromium", default=shutil.which("chromium"))
     parser.add_argument("--chromedriver", default=shutil.which("chromedriver"))
     args = parser.parse_args()
@@ -225,7 +184,6 @@ def main():
         return 1
 
     starter_server, starter_port = serve_directory(os.path.abspath(args.starter_dist))
-    caps_server, caps_port = serve_directory(os.path.abspath(args.caps_dist))
     driver_port = free_port()
     driver_process = subprocess.Popen(
         [args.chromedriver, f"--port={driver_port}", "--log-level=WARNING"],
@@ -239,33 +197,12 @@ def main():
         driver.wait_ready()
         session_id = driver.new_session(args.chromium)
         starter_origin = f"http://127.0.0.1:{starter_port}"
-        caps_origin = f"http://127.0.0.1:{caps_port}"
-        driver.grant_permissions(session_id, starter_origin)
-        driver.grant_permissions(session_id, caps_origin)
 
         starter = check_starter(driver, session_id, starter_origin + "/")
-        capabilities = check_capabilities(driver, session_id, caps_origin + "/index.html")
 
-        result = {**starter, **capabilities}
+        result = dict(starter)
         webgl_ok = result.get("webglVersion") == "webgl2"
-        clock_ok = (
-            isinstance(result.get("clock_before"), (int, float))
-            and isinstance(result.get("clock_after"), (int, float))
-            and result["clock_after"] >= result["clock_before"]
-        )
-        http_ok = (
-            result.get("http_status") == 200
-            and "browser-http" in (result.get("http_body") or "")
-        )
-        result["clock_ok"] = clock_ok
-        result["http_ok"] = http_ok
-        result["ok"] = bool(
-            webgl_ok
-            and result.get("storage_ok") is True
-            and result.get("clipboard_read_ok") is True
-            and clock_ok
-            and http_ok
-        )
+        result["ok"] = bool(webgl_ok)
     except Exception as error:
         result = {"ok": False, "error": str(error)}
     finally:
@@ -277,7 +214,6 @@ def main():
         except Exception:
             driver_process.kill()
         starter_server.shutdown()
-        caps_server.shutdown()
 
     print("RESULT=" + compact(result))
     return 0 if result.get("ok") else 1

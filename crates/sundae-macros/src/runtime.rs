@@ -151,7 +151,7 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
         let update_fn = &page_update_fns[index];
         quote! {
             fn #helper(&mut self, message: #page_msg_ty) -> #facade::Cmd<AppMessage> {
-                let App { shared, capabilities, layouts, page, route, query, fragment, instances, .. } = self;
+                let App { shared, layouts, page, route, query, fragment, instances, .. } = self;
                 let Some(__route) = route.clone() else {
                     return #facade::Cmd::none();
                 };
@@ -164,7 +164,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
                 let __id = instances.page().expect("active page instance").id();
                 let __ctx = __Context::__new(
                     shared,
-                    capabilities,
                     layouts,
                     &__route,
                     query.as_str(),
@@ -202,7 +201,7 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
         let accessor = &layout_accessors[index];
         quote! {
             fn #helper(&mut self, message: #layout_msg_ty) -> #facade::Cmd<AppMessage> {
-                let App { shared, capabilities, layouts, route, query, fragment, instances, .. } = self;
+                let App { shared, layouts, route, query, fragment, instances, .. } = self;
                 let Some(__route) = route.clone() else {
                     return #facade::Cmd::none();
                 };
@@ -224,7 +223,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
                 };
                 let __ctx = __Context::__new(
                     shared,
-                    capabilities,
                     __before,
                     &__route,
                     query.as_str(),
@@ -264,9 +262,7 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
         quote! {
             fn #helper(&mut self, message: #msg_ty) -> #facade::Cmd<AppMessage> {
                 let __state: &mut #state_ty = &mut self.shared.#field;
-                let __ctx = __DomainContext {
-                    capabilities: &self.capabilities,
-                };
+                let __ctx = __DomainContext;
                 let __cmd = #facade::call_update(#update_fn, __state, message, &__ctx);
                 __cmd.map_owner(
                     |__m| AppMessage::Domain(SharedMessage::#variant(__m)),
@@ -601,9 +597,7 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
         let variant = &domain.variant;
         quote! {
             {
-                let __ctx = __DomainContext {
-                    capabilities: &self.capabilities,
-                };
+                let __ctx = __DomainContext;
                 let __subscription = #facade::call_subscriptions(
                     #subscriptions_fn,
                     &self.shared.#field,
@@ -643,7 +637,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
                 let (__state, __cmd) = {
                     let __ctx = __Context::__new(
                         &self.shared,
-                        &self.capabilities,
                         &self.layouts,
                         &route,
                         &query,
@@ -764,19 +757,10 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
             type Route = Route;
         }
 
-        struct __DomainContext<'a> {
-            capabilities: &'a #facade::Capabilities,
-        }
-
-        impl #facade::HasCapabilities for __DomainContext<'_> {
-            fn capabilities(&self) -> &#facade::Capabilities {
-                self.capabilities
-            }
-        }
+        struct __DomainContext;
 
         struct __Context<'a> {
             shared: &'a #shared_ty,
-            capabilities: &'a #facade::Capabilities,
             layouts: &'a [__AnyLayout],
             captures: ::std::vec::Vec<::std::string::String>,
             tail: ::core::option::Option<#facade::PathTail>,
@@ -788,7 +772,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
         impl<'a> __Context<'a> {
             fn __new(
                 shared: &'a #shared_ty,
-                capabilities: &'a #facade::Capabilities,
                 layouts: &'a [__AnyLayout],
                 route: &Route,
                 query: &str,
@@ -796,7 +779,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
             ) -> Self {
                 Self {
                     shared,
-                    capabilities,
                     layouts,
                     captures: __captures(route),
                     tail: __path_tail(route),
@@ -812,12 +794,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
 
             fn shared(&self) -> &#shared_ty {
                 self.shared
-            }
-        }
-
-        impl #facade::HasCapabilities for __Context<'_> {
-            fn capabilities(&self) -> &#facade::Capabilities {
-                self.capabilities
             }
         }
 
@@ -856,12 +832,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
 
             fn shared(&self) -> &#shared_ty {
                 &self.shared
-            }
-        }
-
-        impl #facade::HasCapabilities for App {
-            fn capabilities(&self) -> &#facade::Capabilities {
-                &self.capabilities
             }
         }
 
@@ -940,8 +910,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
         pub struct App {
             /// Application-composed shared state.
             pub shared: #shared_ty,
-            /// Target-provided capability environment.
-            pub capabilities: #facade::Capabilities,
             layouts: ::std::vec::Vec<__AnyLayout>,
             page: ::core::option::Option<__AnyPage>,
             instances: #facade::InstanceSet,
@@ -960,11 +928,10 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
         }
 
         impl App {
-            /// Create an empty app with the route router, shared state, and target capabilities.
-            pub fn new(shared: #shared_ty, capabilities: #facade::Capabilities) -> Self {
+            /// Create an empty app with the route router and shared state.
+            pub fn new(shared: #shared_ty) -> Self {
                 Self {
                     shared,
-                    capabilities,
                     layouts: ::std::vec::Vec::new(),
                     page: ::core::option::Option::None,
                     instances: #facade::InstanceSet::new(),
@@ -1237,7 +1204,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
             ) -> Guard {
                 let __ctx = __Context::__new(
                     &self.shared,
-                    &self.capabilities,
                     &self.layouts,
                     candidate,
                     query,
@@ -1346,7 +1312,6 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
                     let (__page_state, __page_cmd) = {
                         let __ctx = __Context::__new(
                             &self.shared,
-                            &self.capabilities,
                             &self.layouts,
                             &route,
                             &query,
@@ -1462,11 +1427,8 @@ pub(crate) fn expand_runtime(table: &Table, facade: &TokenStream) -> TokenStream
             where
                 Self: 'a;
 
-            fn create(capabilities: #facade::Capabilities) -> Self {
-                App::new(
-                    <#shared_ty as ::core::default::Default>::default(),
-                    capabilities,
-                )
+            fn create() -> Self {
+                App::new(<#shared_ty as ::core::default::Default>::default())
             }
 
             fn visit(&mut self, location: &str) {

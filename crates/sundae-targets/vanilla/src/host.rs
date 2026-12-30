@@ -18,8 +18,8 @@ pub fn window_title() -> String {
 
 /// Run a generated Sundae application in a native iced window.
 ///
-/// The host owns the history driver, reads the target capabilities, drives
-/// each turn through [`HostedApp`], and folds history events back into the app.
+/// The host owns the history driver, drives each turn through [`HostedApp`],
+/// and folds history events back into the app.
 /// `--headless` (or `SUNDAE_HEADLESS`) resolves the initial location without
 /// opening a window and prints `resolved <location>`.
 pub fn run_app<A>() -> iced::Result
@@ -30,8 +30,7 @@ where
 {
     if headless_requested() {
         let driver = NativeDriver::from_args(std::env::args().skip(1));
-        let capabilities = crate::capabilities();
-        let mut app = A::create(capabilities);
+        let mut app = A::create();
         let location = driver.current_path();
         app.visit(&location);
         println!("resolved {}", app.location().unwrap_or(location));
@@ -54,8 +53,7 @@ where
     A: HostedApp,
 {
     let driver = NativeDriver::from_args(std::env::args().skip(1));
-    let capabilities = crate::capabilities();
-    let mut app = A::create(capabilities);
+    let mut app = A::create();
     app.visit(&driver.current_path());
     let tasks = app.take_pending_tasks();
     (State { app, driver }, tasks)

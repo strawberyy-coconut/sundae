@@ -7,20 +7,21 @@ rendering backend.
 
 ## One web presentation path
 
-There is one web presentation path in this design: iced’s canvas renderer. Pages, layouts, and kit
-widgets look and behave as they do under iced’s renderer and input model. There is no renderer choice
+There is one web presentation path in this design: iced’s canvas renderer. Pages, layouts, and views
+look and behave as they do under iced’s renderer and input model. There is no renderer choice
 in `[target.web]`, no feature matrix of presentation backends, and no separate widget protocol.
 
 The consequences are deliberate:
 
 - Layout and painting come from iced.
 - Keyboard, text input, IME, and pointer handling come from iced and its web windowing integration.
-- Styling is the kit’s typed styling, producing iced styles.
+- Styling is iced's; views return ordinary iced elements.
 - Accessibility follows what iced provides on the web canvas; the target does not claim native
   browser control semantics.
 
 A web application uses the same page code as a native application. Target-specific code is limited to
-capabilities the target supplies, not a different way to declare views.
+the application's own platform code (for example browser storage or networking crates), not a
+different way to declare views.
 
 ## Build
 
@@ -41,7 +42,7 @@ produces a self-contained directory with a known document entry point and no run
 
 The hosting document contains only what is needed to mount the iced canvas and load the wasm module.
 It is target scaffolding, not an application view layer. Application UI is written through pages,
-layouts, and the kit.
+layouts, and iced widgets.
 
 ## Assets and profiles
 
@@ -67,15 +68,16 @@ The web target implements the history `Driver` with the browser History API:
 
 The router resolves a path, runs guards, and only then updates the browser location and the mounted
 tree. During a development reload the initial location is read from the browser so the user returns to
-the same route. Reload resets in-memory application state; persistent state belongs in storage.
+the same route. Reload resets in-memory application state; persistent state belongs to the application's own
+storage code.
 
 `sundae_web_target::run_app::<App>()` is the standard browser host. It owns the `WebDriver`, wraps app
 messages so the iced runtime can also poll history events, maps the generated subscriptions into the
 host subscription, and ignores the iced result when called from the wasm-bindgen start entrypoint.
 Generated web entrypoints only call this function; the host loop is not part of user code.
 
-Generated route values produce same-page locations handled by this driver. A link widget or navigation
-intent does not rely on a full page request, so navigation preserves layout instances as described in
+Generated route values produce same-page locations handled by this driver. A navigation intent does
+not rely on a full page request, so navigation preserves layout instances as described in
 [Layouts](../layouts.md). Opening a location in a new browser context starts the application from that
 path through the same matching and guards.
 
@@ -114,21 +116,17 @@ resolve to `/notes/bootstrap.js` and leave the canvas blank.
 
 Automated browser smoke coverage lives in `scripts/browser-smoke.py` and the
 `browser_smoke` CLI integration test. When Chromium, chromedriver, wasm-bindgen, and Python are
-available, the test builds the generated web starter and the browser-capability fixture, loads both
-in headless Chromium, verifies the iced WebGL2 canvas starts, and checks clock, storage, fetch, and
-clipboard round-trips. Missing browser tooling causes the test to skip with an explicit message.
+available, the test builds the generated web starter, loads it in headless Chromium, and verifies
+the iced WebGL2 canvas starts. Missing browser tooling causes the test to skip with an explicit
+message.
 
-## Capabilities
+## Platform I/O
 
-Web capabilities include browser history, URL resolution, storage through a browser-backed service,
-HTTP through the browser or wasm networking stack, timers, clipboard where permission and browser
-support allow it, and canvas input/IME through iced. File drop or file selection is available only if
-the iced web integration and target binding provide it; a widget that needs it is compile-time gated
-on that capability.
-
-Optional runtime permissions, such as clipboard access, may be denied by the user. That is a runtime
-result delivered as a typed message and handled by the application, not a reason to replace the
-renderer or silently disable the whole page.
+The web target supplies the iced canvas host, browser history driver, and delivery pipeline. It
+ships no storage, HTTP, clipboard, or timer providers (D62). Applications use browser crates such as
+`gloo` and `web-sys` directly, or wrap them in their own platform module when sharing code with
+native. Browser runtime permissions, such as clipboard access, are handled by the application as
+ordinary messages; the target itself makes no capability promises beyond the canvas host.
 
 ## Configuration
 
@@ -146,5 +144,5 @@ rejects unknown keys, and validates values such as the development port before h
   or its deployment.
 
 These are boundaries of this target, not claims that other delivery models could never be added.
-Adding one would be a new target or an explicit capability, not an implicit fallback behind the
+Adding one would be a new target or an explicit build option, not an implicit fallback behind the
 existing web target.

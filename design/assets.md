@@ -1,8 +1,8 @@
 # Assets
 
 Sundae gives application code one logical way to refer to a file. The target decides how that file
-is delivered: embedded in the native executable or served by URL from the web build. Pages and kit
-widgets do not branch on the target to choose a delivery mechanism.
+is delivered: embedded in the native executable or served by URL from the web build. Pages and
+views do not branch on the target to choose a delivery mechanism.
 
 ## `asset!`
 
@@ -59,8 +59,9 @@ The strategy is chosen by the target build, typically through a feature the targ
 hardcoding `cfg(target_arch = "wasm32")`. A custom wasm target may want embedded bytes; a non-wasm
 target may serve assets over a local protocol. Application code never checks an asset’s strategy.
 
-The kit accepts `Asset` values and forwards them to the target binding that resolves them. It does
-not decide whether to embed or fetch, and it does not read files from disk at runtime.
+Views accept `Asset` values through iced image widgets or application helpers and resolve them
+through the target binding. They do not decide whether to embed or fetch, and they do not read files
+from disk at runtime.
 
 ## Development and release
 

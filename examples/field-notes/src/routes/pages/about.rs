@@ -29,7 +29,7 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
 
 pub fn view(_page: &Page) -> View<Message> {
     let about: View<Message> = text(
-        "Field Notes exercises Sundae's route tree, a shared domain, layout navigation, typed path captures, capabilities, and owner-scoped tasks.",
+        "Field Notes exercises Sundae's route tree, a shared domain, layout navigation, typed path captures, extractors, and owner-scoped commands.",
     )
     .into();
     let back: View<Message> = button(text("Back to overview"))

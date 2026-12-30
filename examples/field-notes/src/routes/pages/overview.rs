@@ -1,15 +1,13 @@
 //! `/` — overview page.
 
 use sundae::widget::{button, column, container, row, text};
-use sundae::{Capabilities, Cmd, Subscription, View};
+use sundae::{Cmd, Subscription, View};
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Page {
-    pub mounted_at_millis: u64,
-}
+pub struct Page;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
@@ -17,15 +15,8 @@ pub enum Message {
     AddStarterNote,
 }
 
-/// `init` receives extracted inputs. `Capabilities` comes from the target
-/// and is the only way this page can read the clock.
-pub fn init(capabilities: Capabilities) -> (Page, Cmd<Message>) {
-    (
-        Page {
-            mounted_at_millis: capabilities.clock().now_millis(),
-        },
-        Cmd::none(),
-    )
+pub fn init() -> (Page, Cmd<Message>) {
+    (Page, Cmd::none())
 }
 
 pub fn update(_page: &mut Page, message: Message) -> Cmd<Message> {
@@ -41,28 +32,19 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
     Subscription::none()
 }
 
-pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
+pub fn view(_page: &Page, notebook: notebook::View<'_>) -> View<Message> {
     let intro: View<Message> = text(
-        "A tiny notebook shared by the native and web hosts. Notes persist through the target's storage capability.",
+        "A tiny notebook shared by the native and web hosts. Notes live in app-owned shared state.",
     )
     .into();
-    let clock: View<Message> = text(format!(
-        "This page mounted at {} ms on the target clock.",
-        page.mounted_at_millis
+    let state: View<Message> = text(format!(
+        "Notebook: {} notes, {} pinned.",
+        notebook.total(),
+        notebook.pinned()
     ))
     .into();
-    let state: View<Message> = text(if notebook.loaded() {
-        format!(
-            "Notebook loaded: {} notes, {} pinned.",
-            notebook.total(),
-            notebook.pinned()
-        )
-    } else {
-        "Loading stored notes…".to_owned()
-    })
-    .into();
 
-    let mut children = vec![intro, clock, state];
+    let mut children = vec![intro, state];
     if let Some(notice) = notebook.notice() {
         let notice: View<Message> = text(notice.to_owned()).into();
         children.push(notice);

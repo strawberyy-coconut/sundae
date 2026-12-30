@@ -3,32 +3,11 @@
 
 use std::fmt;
 
-use futures::StreamExt;
 use serde::Deserialize;
 use sundae::{
-    Cmd, Driver, HistoryAction, HttpRequest, HttpResponse, MemoryDriver, Path, PathTail, Query,
-    RouteInfo, Scope, Task, UpstreamTarget, run_turn,
+    Cmd, Driver, HistoryAction, MemoryDriver, Path, PathTail, Query, RouteInfo, Scope, Task,
+    UpstreamTarget, run_turn,
 };
-
-fn capabilities() -> sundae::Capabilities {
-    sundae::testing::FakeEnvironment::new().capabilities()
-}
-
-fn collect_task<M: 'static>(task: Task<M>) -> Vec<M> {
-    let Some(stream) = iced_runtime::task::into_stream(task) else {
-        return Vec::new();
-    };
-    futures::executor::block_on(
-        stream
-            .filter_map(|action| async move {
-                match action {
-                    iced_runtime::Action::Output(message) => Some(message),
-                    _ => None,
-                }
-            })
-            .collect(),
-    )
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct UserId(pub u64);
@@ -72,11 +51,7 @@ mod app {
             SignOut,
         }
 
-        pub fn update(
-            state: &mut State,
-            message: Message,
-            _capabilities: sundae::Capabilities,
-        ) -> Cmd<Message> {
+        pub fn update(state: &mut State, message: Message) -> Cmd<Message> {
             match message {
                 Message::SignIn(user) => {
                     state.signed_in = true;
@@ -114,10 +89,7 @@ mod app {
                 Self::from_ref(context.shared())
             }
         }
-        pub fn subscriptions(
-            _state: &State,
-            _capabilities: sundae::Capabilities,
-        ) -> sundae::Subscription<Message> {
+        pub fn subscriptions(_state: &State) -> sundae::Subscription<Message> {
             sundae::Subscription::none()
         }
     }
@@ -191,8 +163,7 @@ mod app {
             M: From<Message> + Clone + 'a,
         {
             let status = format!("signed={}", session.is_signed_in());
-            let lead: sundae::Element<'a, M> =
-                sundae::widget::text(layout.banner.as_str()).into();
+            let lead: sundae::Element<'a, M> = sundae::widget::text(layout.banner.as_str()).into();
             let status: sundae::Element<'a, M> = sundae::widget::text(status).into();
             let action: sundae::Element<'a, M> =
                 sundae::widget::button(sundae::widget::text("banner"))
@@ -363,9 +334,7 @@ mod app {
                 sundae::widget::button(sundae::widget::text("click"))
                     .on_press(Message::Clicked)
                     .into();
-            sundae::widget::column([lead, action])
-                .spacing(8)
-                .into()
+            sundae::widget::column([lead, action]).spacing(8).into()
         }
         pub fn subscriptions(
             _page: &Page,
@@ -563,9 +532,7 @@ mod app {
                 sundae::widget::button(sundae::widget::text("refresh"))
                     .on_press(Message::Refresh)
                     .into();
-            sundae::widget::column([lead, action])
-                .spacing(8)
-                .into()
+            sundae::widget::column([lead, action]).spacing(8).into()
         }
         pub fn subscriptions(
             _page: &Page,
@@ -578,101 +545,6 @@ mod app {
                 query.as_ref().is_ok(),
                 shell.view().banner().len(),
             );
-            sundae::Subscription::none()
-        }
-    }
-
-    pub mod capability_page {
-        use sundae::{Capabilities, Cmd, HttpRequest, Task, View};
-
-        #[derive(Clone, Debug, Default, PartialEq, Eq)]
-        pub struct Page {
-            pub probed_clock: u64,
-            pub storage_value: Option<Vec<u8>>,
-            pub http_body: Vec<u8>,
-            pub clipboard_text: String,
-        }
-
-        #[derive(Clone, Debug, PartialEq, Eq)]
-        pub enum Message {
-            ProbeClock,
-            RunTask,
-            ProbeDone {
-                storage: Result<Option<Vec<u8>>, String>,
-                http: Result<Vec<u8>, String>,
-                clipboard: Result<String, String>,
-                clock: u64,
-            },
-        }
-
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page::default(), Cmd::none())
-        }
-
-        pub fn update(
-            state: &mut Page,
-            message: Message,
-            capabilities: Capabilities,
-        ) -> Cmd<Message> {
-            match message {
-                Message::ProbeClock => {
-                    state.probed_clock = capabilities.clock().now_millis();
-                    Cmd::none()
-                }
-                Message::RunTask => {
-                    let storage = capabilities.storage();
-                    let http = capabilities.http();
-                    let clipboard = capabilities.clipboard();
-                    let clock = capabilities.clock();
-                    Cmd::task(Task::future(async move {
-                        let storage = storage
-                            .get("cap-key".to_owned())
-                            .await
-                            .map_err(|error| error.to_string());
-                        let http = http
-                            .execute(HttpRequest::get("http://example.test/data"))
-                            .await
-                            .map(|response| response.body)
-                            .map_err(|error| error.to_string());
-                        let clipboard = match clipboard.write_text("hello".to_owned()).await {
-                            Ok(()) => clipboard
-                                .read_text()
-                                .await
-                                .map_err(|error| error.to_string()),
-                            Err(error) => Err(error.to_string()),
-                        };
-                        Message::ProbeDone {
-                            storage,
-                            http,
-                            clipboard,
-                            clock: clock.now_millis(),
-                        }
-                    }))
-                }
-                Message::ProbeDone {
-                    storage,
-                    http,
-                    clipboard,
-                    clock,
-                } => {
-                    state.storage_value = storage.expect("storage probe");
-                    state.http_body = http.expect("http probe");
-                    state.clipboard_text = clipboard.expect("clipboard probe");
-                    state.probed_clock = clock;
-                    Cmd::none()
-                }
-            }
-        }
-
-        pub fn view(page: &Page) -> View<Message> {
-            sundae::widget::text(format!(
-                "clock={} storage={:?} http={:?} clipboard={}",
-                page.probed_clock, page.storage_value, page.http_body, page.clipboard_text
-            ))
-            .into()
-        }
-
-        pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
             sundae::Subscription::none()
         }
     }
@@ -851,7 +723,6 @@ mod app {
             }
             "/files/{*rest}" => files::Page,
             "/init-effects" => init_page::Page,
-            "/capabilities" => capability_page::Page,
             "/denied" [guard = deny] => denied::Page,
             "/loop" [guard = always_redirect] => loops::Page,
         }
@@ -912,7 +783,7 @@ fn posts_message(message: user_posts::Message) -> RootMessage {
 
 #[test]
 fn generated_app_mounts_layouts_pages_and_resolves_extractors() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     app.update(SharedMessage::Session(session::Message::SignIn(7)))
         .unwrap();
     app.visit("/users/7/posts?tab=posts&page=2#top").unwrap();
@@ -966,7 +837,7 @@ fn generated_app_mounts_layouts_pages_and_resolves_extractors() {
 
 #[test]
 fn generated_app_handles_guards_redirects_and_not_found() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
 
     app.visit("/admin").unwrap();
     assert_eq!(app.route(), Some(&Route::LoginPage));
@@ -994,7 +865,7 @@ fn generated_app_handles_guards_redirects_and_not_found() {
 
 #[test]
 fn generated_app_runs_turns_drains_upstream_and_resolves_navigation_after_state_changes() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     app.visit("/").unwrap();
 
     // A page update sends a domain message and a navigation intent in one
@@ -1019,7 +890,7 @@ fn generated_app_runs_turns_drains_upstream_and_resolves_navigation_after_state_
 
 #[test]
 fn generated_app_lifts_layout_and_domain_upstream_messages() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     app.visit("/").unwrap();
     let effects = app
         .update(SharedMessage::Session(session::Message::SignIn(11)))
@@ -1052,7 +923,7 @@ fn generated_app_lifts_layout_and_domain_upstream_messages() {
 
 #[test]
 fn generated_app_handles_path_tail_and_navigation_from_page_commands() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     app.visit("/").unwrap();
     app.update(SharedMessage::Session(session::Message::SignIn(5)))
         .unwrap();
@@ -1110,7 +981,7 @@ fn generated_upstream_order_puts_innermost_layout_before_shared_domains() {
 
 #[test]
 fn generated_app_reports_task_units_from_init_and_supports_run_turn() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     app.visit("/").unwrap();
     let pending = app.take_pending_tasks();
     assert_eq!(pending.units(), 0);
@@ -1228,13 +1099,9 @@ mod bare {
             shared: super::shared::View<'a>,
         ) -> sundae::Element<'a, Message> {
             let (team, member) = params.get();
-            let lead: sundae::Element<'a, Message> = sundae::widget::text(format!(
-                "{} team={team} member={member}",
-                page.label
-            ))
-            .into();
-            let title: sundae::Element<'a, Message> =
-                sundae::widget::text(shared.title()).into();
+            let lead: sundae::Element<'a, Message> =
+                sundae::widget::text(format!("{} team={team} member={member}", page.label)).into();
+            let title: sundae::Element<'a, Message> = sundae::widget::text(shared.title()).into();
             let path: sundae::Element<'a, Message> = sundae::widget::text(info.path).into();
             sundae::widget::column([lead, title, path])
                 .spacing(8)
@@ -1284,12 +1151,9 @@ mod bare {
     }
 
     pub fn visit_and_check() -> String {
-        let mut app = App::new(
-            Shared {
-                title: "bare".to_owned(),
-            },
-            super::capabilities(),
-        );
+        let mut app = App::new(Shared {
+            title: "bare".to_owned(),
+        });
         app.visit("/").unwrap();
         assert!(app.view().is_some());
         app.update(RootMessage::HomePage(home::Message::Clicked))
@@ -1311,7 +1175,7 @@ fn bare_shared_app_without_layouts_or_domains_generates_and_runs() {
 
 #[test]
 fn generated_app_flushes_resolved_history_actions_and_handles_back_forward_events() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     let mut driver = MemoryDriver::new("/");
     app.visit(&driver.current_path()).unwrap();
 
@@ -1352,7 +1216,7 @@ fn generated_app_flushes_resolved_history_actions_and_handles_back_forward_event
 
 #[test]
 fn generated_app_replaces_history_for_guard_redirects_and_exposes_pending_action() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     let mut driver = MemoryDriver::new("/");
     app.visit("/").unwrap();
 
@@ -1389,7 +1253,7 @@ fn generated_app_replaces_history_for_guard_redirects_and_exposes_pending_action
 
 #[test]
 fn generated_app_navigate_activates_links_through_guards_before_updating_driver() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     let mut driver = MemoryDriver::new("/");
     app.visit("/").unwrap();
 
@@ -1418,7 +1282,7 @@ fn generated_app_navigate_activates_links_through_guards_before_updating_driver(
 
 #[test]
 fn generated_init_commands_process_upstream_navigation_and_tasks() {
-    let mut app = App::new(Shared::default(), capabilities());
+    let mut app = App::new(Shared::default());
     app.visit("/init-effects").unwrap();
 
     assert_eq!(app.route(), Some(&Route::UserPostsPage { id: UserId(42) }));
@@ -1436,65 +1300,9 @@ fn generated_init_commands_process_upstream_navigation_and_tasks() {
     assert!(app.take_pending_tasks().units() > 0);
 }
 
-fn capability_message(message: app::capability_page::Message) -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(
-        ShellOutletMessage::CapabilityPagePage(message),
-    ))
-}
-
-#[test]
-fn generated_app_extracts_capabilities_for_sync_and_task_effects() {
-    let env = sundae::testing::FakeEnvironment::new();
-    env.clock.set(555);
-    env.storage.write("cap-key", b"saved".to_vec());
-
-    let mut app = App::new(Shared::default(), env.capabilities());
-    app.visit("/capabilities").unwrap();
-    assert!(app.view().is_some());
-
-    app.update(capability_message(
-        app::capability_page::Message::ProbeClock,
-    ))
-    .unwrap();
-    assert_eq!(app.page_capability_page_page().unwrap().probed_clock, 555);
-
-    let effects = app
-        .update(capability_message(app::capability_page::Message::RunTask))
-        .unwrap();
-    let (task, _subscriptions) = effects.into_parts();
-    let responder = std::thread::spawn({
-        let http = env.http.clone();
-        move || loop {
-            if let Some(pending) = http.take_pending() {
-                assert_eq!(
-                    pending.request(),
-                    &HttpRequest::get("http://example.test/data")
-                );
-                pending.respond(Ok(HttpResponse::ok(b"pong".to_vec())));
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-    });
-    let results = collect_task(task);
-    responder.join().unwrap();
-    assert_eq!(results.len(), 1);
-    let result = results.into_iter().next().unwrap();
-    app.update(result).unwrap();
-
-    let page = app.page_capability_page_page().unwrap();
-    assert_eq!(page.storage_value, Some(b"saved".to_vec()));
-    assert_eq!(page.http_body, b"pong".to_vec());
-    assert_eq!(page.clipboard_text, "hello");
-    assert_eq!(page.probed_clock, 555);
-    assert_eq!(env.clipboard.text().as_deref(), Some("hello"));
-}
-
 #[test]
 fn generated_app_implements_hosted_app_lifecycle() {
-    let env = sundae::testing::FakeEnvironment::new();
-    env.clock.set(777);
-    let mut app = <App as sundae::HostedApp>::create(env.capabilities());
+    let mut app = <App as sundae::HostedApp>::create();
 
     <App as sundae::HostedApp>::visit(&mut app, "/");
     assert_eq!(app.location().as_deref(), Some("/"));

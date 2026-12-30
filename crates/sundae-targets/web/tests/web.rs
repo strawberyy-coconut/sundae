@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use sundae_build::Config as BuildConfig;
 use sundae_core::AssetStrategy;
 use sundae_target::{
-    BuildCtx, BuildRequest, Capability, CaptureLogger, CompileTargetRequirement, DevCtx, Profile,
-    ReloadBus, Target, ValidationError, validate_target,
+    BuildCtx, BuildRequest, CaptureLogger, CompileTargetRequirement, DevCtx, Profile, ReloadBus,
+    Target, ValidationError, validate_target,
 };
 use sundae_web_target::{DevServer, WebTarget};
 
@@ -143,9 +143,6 @@ fn target_metadata_and_validation() {
         target.asset_strategy(Profile::Release),
         AssetStrategy::HashedUrl { .. }
     ));
-    assert!(target.capabilities().contains(&Capability::HashedUrlAssets));
-    assert!(target.capabilities().contains(&Capability::Storage));
-    assert!(target.capabilities().contains(&Capability::Http));
 
     let dir = TempDir::new();
     dir.write(

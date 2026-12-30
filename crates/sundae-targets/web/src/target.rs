@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::Deserialize;
 use sundae_core::AssetStrategy;
 use sundae_target::{
-    Artifacts, AssetManifest, BuildCtx, BuildRequest, Capability, CargoCommand,
-    CompileTargetRequirement, DevCtx, DevSession, Profile, Target, TargetError, TargetOptions,
+    Artifacts, AssetManifest, BuildCtx, BuildRequest, CargoCommand, CompileTargetRequirement,
+    DevCtx, DevSession, Profile, Target, TargetError, TargetOptions,
 };
 
 use crate::dev_server::DevServer;
@@ -73,15 +73,6 @@ impl Target for WebTarget {
 
     fn compile_target(&self) -> CompileTargetRequirement {
         CompileTargetRequirement::Exact(WASM_TARGET)
-    }
-
-    fn capabilities(&self) -> &'static [Capability] {
-        &[
-            Capability::HashedUrlAssets,
-            Capability::Clipboard,
-            Capability::Storage,
-            Capability::Http,
-        ]
     }
 
     fn validate_request(

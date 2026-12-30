@@ -30,6 +30,5 @@ pub use observe::{
 pub use profile::Profile;
 pub use target::{Target, ValidationError, validate_compile_target, validate_target};
 pub use types::{
-    Artifacts, BuildRequest, Capability, CompileTargetRequirement, DevSession, RunCommand,
-    default_host_triple,
+    Artifacts, BuildRequest, CompileTargetRequirement, DevSession, RunCommand, default_host_triple,
 };

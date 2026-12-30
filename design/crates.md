@@ -1,8 +1,7 @@
 # Crates
 
 Sundae is a workspace of focused crates. The facade is what applications depend on; the internal
-boundaries keep routing and state independent of delivery, and keep the kit independent of any one
-target.
+boundaries keep routing and state independent of delivery.
 
 ## Names
 
@@ -11,7 +10,6 @@ sundae            facade and prelude
 sundae-core       route runtime, commands, state ownership, logical assets
 sundae-routing    path rules, capture parsing, matchit validation and matching
 sundae-macros     routes! and asset! proc macros
-sundae-kit        widgets, typed styling, theme tokens
 sundae-target     Target trait and build/dev toolbox
 sundae-build      hook parsing and execution for CLI and build.rs
 sundae-vanilla-target     native target
@@ -24,7 +22,7 @@ The names `sundae`, `sundae-*`, and the `sundae-rs` organization were checked as
 the prefix.
 
 Target implementations live together under `crates/sundae-targets/` to keep the crate root focused
-on the core, kit, build tooling, and CLI:
+on the core, build tooling, and CLI:
 
 ```text
 crates/
@@ -39,15 +37,15 @@ crates/
 sundae
   ├─ sundae-core
   ├─ sundae-macros
-  └─ sundae-kit
+  ├─ sundae-routing
+  └─ iced_widget
 
-sundae-kit        → sundae-core, iced_core, iced_widget
-sundae-core       → iced_core, iced_runtime, iced_futures, sundae-routing, serde
+sundae-core       → iced_runtime, iced_futures, sundae-routing, serde, serde_urlencoded
 sundae-routing    → matchit; path rules shared by macro and runtime, no UI runtime
 sundae-macros     → syn, quote, proc-macro2, sundae-routing; no UI runtime
 sundae-target     → sundae-core, sundae-build (hook toolbox), Cargo/watcher/process utilities
-sundae-vanilla-target     → sundae-target, sundae-core, sundae-kit, iced_wgpu, iced_winit
-sundae-web-target        → sundae-target, sundae-core, sundae-kit, iced wasm/wgpu path, wasm-bindgen
+sundae-vanilla-target     → sundae-target, sundae-core, iced (host renderer/windowing stack)
+sundae-web-target        → sundae-target, sundae-core, iced wasm/wgpu path, wasm-bindgen
 sundae-cli        → sundae-target, sundae-build, sundae-vanilla-target, sundae-web-target, config/CLI libraries
 sundae-build      → manifest parsing, process supervision, file watching; no UI runtime
 ```
@@ -67,7 +65,8 @@ of the core.
 ### `sundae`
 
 The public facade and prelude: re-exports the runtime types, route macro, extractor and guard types,
-kit common items, asset macro, and target-neutral result/error types. Application code should
+asset macro, target-neutral result/error types, the owned `View` and borrowed `Element` aliases over
+`iced_widget`, and the re-exported iced `widget` module used to build views. Application code should
 normally depend only on this crate. Generated code refers to the facade path discovered at macro
 expansion, so renaming the dependency in `Cargo.toml` continues to work.
 
@@ -82,11 +81,11 @@ The logical application model:
 - the command ordering and task/subscription plumbing built on iced runtime types;
 - history `Driver` trait and target-neutral route context;
 - the lifetime-aware `FromRef`-style projection trait and scoped layout handle extractor;
-- logical `Asset` descriptor and target-gated resolution interface;
-- service traits for HTTP, storage, clocks, and similar capabilities that tasks use.
+- logical `Asset` descriptor and target-gated resolution interface.
 
-It does not know about Cargo, wasm-bindgen, filesystem output directories, dev servers, or asset
-hashing. Those are target concerns.
+It does not know about Cargo, wasm-bindgen, filesystem output directories, dev servers, asset
+hashing, or platform I/O such as storage, HTTP, clipboard, or clocks. Those are target or application
+concerns (D62).
 
 ### `sundae-routing`
 
@@ -104,18 +103,13 @@ routing, message wrappers, and typed extractor glue. It has no filesystem discov
 validates a file at compile time and emits an `Asset` with metadata and a target-gated payload.
 Macro errors carry the spans described in [Diagnostics](diagnostics.md).
 
-### `sundae-kit`
-
-Widgets and typed styling over iced. It depends on core element/message types and iced widget
-primitives, not on a target. Asset-aware widgets accept logical assets; capability-gated widgets are
-bounded by traits the target implements.
-
 ### `sundae-target`
 
 The contract between delivery and the app model: `Target`, build and development contexts, artifact
 descriptions, hook runner access, watch/reload utilities, and the external-process protocol types.
 The built-in targets implement the same trait third-party targets use; there is no privileged
-internal target path.
+internal target path. Target metadata covers delivery facts only: name, compile target, and asset
+strategies.
 
 ### `sundae-build`
 
@@ -127,7 +121,7 @@ runtime or windowing dependencies.
 
 Built-in delivery implementations (`sundae-vanilla-target`, `sundae-web-target`): compile profile, feature
 selection, driver, asset resolution, output assembly, development loop, and run behavior. They do
-not add routing or state semantics.
+not add routing or state semantics, and they ship no app-level platform capability providers (D62).
 
 ### `sundae-cli`
 
@@ -141,8 +135,9 @@ a project-local xtask can register a linked target without duplicating CLI behav
 
 - Core code must compile without a target crate in the graph.
 - Target code must compile without the CLI.
-- Pages and layouts depend on the facade and kit, never a target crate.
+- Pages and layouts depend on the facade and iced widgets, never a target crate.
 - Build-time-only dependencies stay out of the production runtime where possible.
 - Generated code targets public facade paths, not internal module paths, unless a public API is
   intentionally part of the contract.
 - The renderer stack belongs to iced and targets. The core does not define a renderer trait.
+- Sundae does not define a widget kit, theme layer, or platform capability traits (D61, D62).

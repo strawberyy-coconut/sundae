@@ -7,7 +7,6 @@ license.workspace = true
 
 [dependencies]
 command-group.workspace = true
-futures.workspace = true
 serde.workspace = true
 sundae-build.workspace = true
 sundae-core.workspace = true
@@ -15,13 +14,10 @@ sundae-target.workspace = true
 toml.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-arboard.workspace = true
 iced.workspace = true
-ureq.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-rustls.workspace = true
 serde_json.workspace = true

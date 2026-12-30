@@ -16,7 +16,7 @@ A **target** owns everything between “the application is ready to build” and
 - How hooks for the target are scheduled in the pipeline.
 - Run and deployment-specific instructions where the target defines them.
 
-A target does not define pages, routes, guards, state, messages, or how the kit lays out widgets.
+A target does not define pages, routes, guards, state, messages, or how views lay out iced widgets.
 Those are owned by the application model and iced.
 
 ## The trait
@@ -104,11 +104,11 @@ inside the `sundae` binary.
 ### An external target process
 
 For a separately installed tool, the CLI searches for an executable named `sundae-target-<name>` on
-`PATH` (or configured registry search paths) and speaks versioned JSON-lines protocol v2 over
+`PATH` (or configured registry search paths) and speaks versioned JSON-lines protocol v3 over
 stdin/stdout, one object per line:
 
-- `handshake` request `{ "type": "handshake", "protocol": 2, "client": "..." }`; the target replies
-  with `{ "type": "handshake", "protocol": 2, "target": "<name>", "compile_target": ..., "asset_strategy": { "debug": ..., "release": ... }, "capabilities": [...] }`. If the protocol is unsupported the target replies with a structured `error` frame.
+- `handshake` request `{ "type": "handshake", "protocol": 3, "client": "..." }`; the target replies
+  with `{ "type": "handshake", "protocol": 3, "target": "<name>", "compile_target": ..., "asset_strategy": { "debug": ..., "release": ... } }`. If the protocol is unsupported the target replies with a structured `error` frame.
 - `build` and `dev` requests carry the wire `BuildRequest` (`target`, `profile`, `app_root`,
   `output_dir`, `manifest_path`, `compile_target`, `host_triple`) and `config`, the raw
   `[target.<name>]` table as a JSON object (`{}` when absent, including nested tables and arrays).
@@ -125,8 +125,8 @@ stdin/stdout, one object per line:
 - Any failure returns `{ "type": "error", "error": { "code": "...", "message": "...", "help": "..." } }` and the target exits.
 
 Stdout is reserved for protocol frames; human diagnostics belong in log frames or stderr. The
-handshake carries only metadata the CLI consumes (target name, compile target, asset strategies, and
-capabilities); target-specific configuration is never interpreted by the CLI.
+handshake carries only metadata the CLI consumes (target name, compile target, and asset
+strategies); target-specific configuration is never interpreted by the CLI.
 
 The protocol must not require the external target to depend on Sundae’s Rust crates. It is a process
 contract for tools written in any language. It carries paths, commands, and artifact descriptions,
@@ -136,18 +136,17 @@ The target still decides where hooks run and what environment they receive, but 
 the hook execution through `sundae-build` on its behalf. Reload events are sent through the CLI’s
 reload bus; an external target does not open its own browser connection without declaring it.
 
-## Validation and capabilities
+## Validation and target metadata
 
-A target declares the platforms and features it supports. The CLI resolves the build request against
-that description before starting Cargo, so an impossible combination fails with a target and option
-name instead of a platform import error. First-party targets keep the same constraints in their
-Cargo features and add `compile_error!` guards for direct Cargo builds, as described in
-[Diagnostics](../diagnostics.md).
+A target declares the platforms it supports through `compile_target` and its Cargo features. The CLI
+resolves the build request against that description before starting Cargo, so an impossible
+combination fails with a target and option name instead of a platform import error. First-party
+targets keep the same constraints in their Cargo features and add `compile_error!` guards for direct
+Cargo builds, as described in [Diagnostics](../diagnostics.md).
 
-Capabilities are target-scoped contracts consumed by the kit and application code: for example,
-whether file drop, clipboard access, or embedded assets are available. Missing capabilities are
-compile-time errors at the widget or service boundary. A target does not advertise a capability and
-then return an empty result at runtime.
+Targets do not advertise platform capabilities (D62). Storage, HTTP, clipboard, and time belong to
+the application and its platform crates; target metadata is limited to the delivery facts the CLI
+consumes: name, compile target, and asset strategies.
 
 ## The split test
 
@@ -157,12 +156,12 @@ Adding a target such as a headless exporter or an embedded image builder should 
 2. a driver or platform binding for that target;
 3. target configuration and tests.
 
-It should require no change to the route tree, layout lifecycle, shared-state rules, kit API, or
+It should require no change to the route tree, layout lifecycle, shared-state rules, view API, or
 command ordering. If a new target needs a core change, the boundary is wrong.
 
 ## Deferred
 
-- Protocol evolution beyond v1 (reload streaming and richer capability events).
+- Protocol evolution beyond v3 (reload streaming and richer structured events).
 - The public API shape of the CLI orchestration library used by project-linked runners.
 - Deployment commands beyond local run; `run` is only a convenience for targets that have a local
   result. Installers, remote deployment, and hosted previews wait until local delivery is solid.

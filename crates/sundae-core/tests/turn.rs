@@ -3,8 +3,7 @@ mod support;
 #[cfg(debug_assertions)]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use sundae_core::testing::FakeEnvironment;
-use sundae_core::{HttpResponse, TurnEffects, WaveLimitExceeded, run_turn};
+use sundae_core::{TurnEffects, WaveLimitExceeded, run_turn};
 use support::app_fixture::{
     AppMessage, CacheMsg, FixtureApp, LoadState, PageMsg, PageState, Route,
 };
@@ -32,8 +31,7 @@ fn count(log: &[String], needle: &str) -> usize {
 
 #[test]
 fn guard_observes_shared_state_updated_by_the_ancestor_drain() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
 
     let effects = run_page_turn(&mut app, PageMsg::SignInAndGoAdmin).unwrap();
     let (task, _subscriptions) = effects.into_parts();
@@ -62,8 +60,7 @@ fn guard_observes_shared_state_updated_by_the_ancestor_drain() {
 
 #[test]
 fn guard_observes_sign_out_before_navigation_and_redirects() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
     app.session.signed_in = Some("ada".to_owned());
 
     let effects = run_page_turn(&mut app, PageMsg::SignOutAndGoAdmin).unwrap();
@@ -95,8 +92,7 @@ fn guard_observes_sign_out_before_navigation_and_redirects() {
 
 #[test]
 fn wave_targets_are_ordered_innermost_first_with_shared_last() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
 
     let effects = run_page_turn(&mut app, PageMsg::SignInBannerAndGoAdmin).unwrap();
     let (task, _subscriptions) = effects.into_parts();
@@ -126,8 +122,7 @@ fn wave_targets_are_ordered_innermost_first_with_shared_last() {
 
 #[test]
 fn shared_domain_work_survives_navigation_and_is_observed_on_return() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
     let home_id = app.page_id();
 
     let effects = run_page_turn(&mut app, PageMsg::Go(Route::Profile(7))).unwrap();
@@ -141,9 +136,9 @@ fn shared_domain_work_survives_navigation_and_is_observed_on_return() {
     let effects = run_page_turn(&mut app, PageMsg::EnsureSharedProfile(7)).unwrap();
     let (shared_task, _subscriptions) = effects.into_parts();
 
-    assert_eq!(env.http.pending_count(), 1);
-    let pending = env.http.take_pending().unwrap();
-    assert_eq!(pending.request().url, "/users/7");
+    assert_eq!(app.network.pending_count(), 1);
+    let pending = app.network.take_pending().unwrap();
+    assert_eq!(pending.url, "/users/7");
     assert_eq!(app.cache.get(7), LoadState::Loading);
 
     // Navigate away while the shared request is still in flight.
@@ -155,7 +150,7 @@ fn shared_domain_work_survives_navigation_and_is_observed_on_return() {
     assert_eq!(app.cache.get(7), LoadState::Loading);
 
     // The shared request finishes after the page that requested it is gone.
-    assert!(pending.respond(Ok(HttpResponse::ok("alice"))));
+    assert!(pending.respond(Ok("alice".to_owned())));
     let results = collect_task(shared_task);
     assert_eq!(results.len(), 1);
     assert!(
@@ -188,8 +183,7 @@ fn shared_domain_work_survives_navigation_and_is_observed_on_return() {
 
 #[test]
 fn stale_page_task_result_is_rejected_after_the_page_is_replaced() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
 
     let effects = run_page_turn(&mut app, PageMsg::Go(Route::Profile(1))).unwrap();
     let _ = effects.into_parts();
@@ -197,9 +191,9 @@ fn stale_page_task_result_is_rejected_after_the_page_is_replaced() {
 
     let effects = run_page_turn(&mut app, PageMsg::Load).unwrap();
     let (old_task, _subscriptions) = effects.into_parts();
-    assert_eq!(env.http.pending_count(), 1);
-    let pending = env.http.take_pending().unwrap();
-    assert_eq!(pending.request().url, "/users/1");
+    assert_eq!(app.network.pending_count(), 1);
+    let pending = app.network.take_pending().unwrap();
+    assert_eq!(pending.url, "/users/1");
     assert_eq!(
         app.page,
         PageState::Profile {
@@ -223,7 +217,7 @@ fn stale_page_task_result_is_rejected_after_the_page_is_replaced() {
 
     // The old page's request completes late. Its result is addressed to the
     // old instance and must not touch the current page.
-    assert!(pending.respond(Ok(HttpResponse::ok("old-user"))));
+    assert!(pending.respond(Ok("old-user".to_owned())));
     let results = collect_task(old_task);
     assert_eq!(results.len(), 1);
     match &results[0] {
@@ -259,8 +253,7 @@ fn stale_page_task_result_is_rejected_after_the_page_is_replaced() {
 #[cfg(debug_assertions)]
 #[test]
 fn conflicting_navigation_intents_panic_with_emitting_owners() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
 
     let result = catch_unwind(AssertUnwindSafe(|| {
         let _ = run_page_turn(&mut app, PageMsg::ConflictNavigation);
@@ -278,8 +271,7 @@ fn conflicting_navigation_intents_panic_with_emitting_owners() {
 #[cfg(not(debug_assertions))]
 #[test]
 fn conflicting_navigation_intents_keep_first_in_release_builds() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
 
     let effects = run_page_turn(&mut app, PageMsg::ConflictNavigation).unwrap();
     let (task, _subscriptions) = effects.into_parts();
@@ -296,8 +288,7 @@ fn conflicting_navigation_intents_keep_first_in_release_builds() {
 
 #[test]
 fn agreeing_navigation_intents_are_coalesced_and_resolved_once() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
 
     let effects = run_page_turn(&mut app, PageMsg::AgreeNavigation).unwrap();
     let (task, _subscriptions) = effects.into_parts();
@@ -316,8 +307,7 @@ fn agreeing_navigation_intents_are_coalesced_and_resolved_once() {
 
 #[test]
 fn layout_upstream_message_can_navigate_after_drain() {
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
     let effects = run_page_turn(
         &mut app,
         PageMsg::SetBannerAndGoSettings("hello".to_owned()),
@@ -347,8 +337,7 @@ fn layout_upstream_message_can_navigate_after_drain() {
 fn turn_effects_report_history_actions_for_push_replace_redirect_and_history_moves() {
     use sundae_core::{HistoryAction, Nav, RuntimeApp};
 
-    let env = FakeEnvironment::new();
-    let mut app = FixtureApp::new(&env);
+    let mut app = FixtureApp::new();
 
     let effects = run_page_turn(&mut app, PageMsg::Go(Route::Profile(7))).unwrap();
     assert_eq!(

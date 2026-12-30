@@ -58,7 +58,7 @@ pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
         .into();
 
     let mut children: Vec<View<Message>> = vec![
-        text("Add a note above, then open it to pin, copy, or delete it.").into(),
+        text("Add a note above, then open it to pin or delete it.").into(),
         row([input, add]).spacing(8).into(),
     ];
 

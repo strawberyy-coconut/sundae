@@ -12,8 +12,6 @@ sundae-macros.workspace = true
 sundae-routing.workspace = true
 
 [dev-dependencies]
-futures.workspace = true
-iced-runtime.workspace = true
 serde.workspace = true
 trybuild.workspace = true
 

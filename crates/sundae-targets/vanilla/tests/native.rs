@@ -4,15 +4,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use sundae_build::Config as BuildConfig;
-use sundae_core::HttpRequest;
 use sundae_core::{AssetStrategy, Driver};
 use sundae_target::{
-    BuildCtx, BuildRequest, Capability, CaptureLogger, CargoCommand, DevCtx, Profile, RunCommand,
-    Target, ValidationError, validate_target,
+    BuildCtx, BuildRequest, CaptureLogger, CargoCommand, DevCtx, Profile, RunCommand, Target,
+    ValidationError, validate_target,
 };
-use sundae_vanilla_target::{
-    NativeDriver, NativeEnvironment, NativeHttp, NativeSupervisor, NativeTarget, SupervisorConfig,
-};
+use sundae_vanilla_target::{NativeDriver, NativeSupervisor, NativeTarget, SupervisorConfig};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -69,9 +66,6 @@ fn target_metadata_and_validation() {
         target.asset_strategy(Profile::Release),
         AssetStrategy::Embed
     );
-    assert!(target.capabilities().contains(&Capability::EmbeddedAssets));
-    assert!(target.capabilities().contains(&Capability::Clipboard));
-    assert!(target.capabilities().contains(&Capability::FileDialog));
 
     let dir = TempDir::new();
     dir.write(
@@ -416,181 +410,4 @@ edition = "2021"
     dir.write("src/main.rs", &main_source("run-c"));
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(fs::read_to_string(&log_path).unwrap(), runs_after_stop);
-}
-
-#[test]
-fn native_environment_provides_real_storage_clock_http_and_clipboard() {
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-
-    let dir = TempDir::new();
-    let environment = NativeEnvironment::new(dir.path().join("storage"));
-    let capabilities = environment.capabilities();
-
-    // Monotonic clock reads advance rather than staying fixed.
-    let first = capabilities.clock().now_millis();
-    std::thread::sleep(Duration::from_millis(2));
-    let second = capabilities.clock().now_millis();
-    assert!(second >= first, "{first} -> {second}");
-
-    // Filesystem storage round-trips arbitrary bytes and namespaced keys.
-    futures::executor::block_on(
-        capabilities
-            .storage()
-            .set("session/token".to_owned(), b"secret".to_vec()),
-    )
-    .unwrap();
-    assert_eq!(
-        futures::executor::block_on(capabilities.storage().get("session/token".to_owned()))
-            .unwrap(),
-        Some(b"secret".to_vec())
-    );
-    assert_eq!(
-        futures::executor::block_on(capabilities.storage().get("../missing".to_owned())).unwrap(),
-        None
-    );
-    let stored_files: Vec<_> = fs::read_dir(dir.path().join("storage"))
-        .unwrap()
-        .filter_map(Result::ok)
-        .collect();
-    assert_eq!(stored_files.len(), 1);
-    assert!(
-        stored_files[0]
-            .file_name()
-            .to_string_lossy()
-            .starts_with("k_")
-    );
-
-    // Real HTTP GET against a local TCP server.
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut request = [0u8; 2048];
-        let _ = stream.read(&mut request);
-        stream
-            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\npong")
-            .unwrap();
-        stream.flush().unwrap();
-    });
-    let response = futures::executor::block_on(
-        capabilities
-            .http()
-            .execute(HttpRequest::get(format!("http://{address}/check"))),
-    )
-    .unwrap();
-    server.join().unwrap();
-    assert_eq!(response.status, 200);
-    assert_eq!(response.body, b"pong");
-
-    // Clipboard provider is wired into the environment and resolves to a typed
-    // result rather than panicking when no OS clipboard is available.
-    let _ = futures::executor::block_on(capabilities.clipboard().read_text());
-}
-
-#[test]
-fn native_http_supports_https_with_trusted_roots() {
-    use rustls::pki_types::pem::PemObject;
-    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-    use std::sync::Arc;
-    use sundae_core::HttpClient;
-
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let root_pem = fs::read(fixtures.join("ca-cert.pem")).unwrap();
-    let cert_pem = fs::read(fixtures.join("localhost-cert.pem")).unwrap();
-    let key_pem = fs::read(fixtures.join("localhost-key.pem")).unwrap();
-    let certificates: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(&cert_pem)
-        .collect::<Result<_, _>>()
-        .unwrap();
-    let private_key = PrivateKeyDer::from_pem_slice(&key_pem).unwrap();
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let server_config = Arc::new(
-        rustls::ServerConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(certificates, private_key)
-            .unwrap(),
-    );
-
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = std::thread::spawn(move || {
-        let mut handlers = Vec::new();
-        // One failed untrusted request, then two trusted requests.
-        for _ in 0..3 {
-            let (stream, _) = listener.accept().unwrap();
-            let config = Arc::clone(&server_config);
-            handlers.push(std::thread::spawn(move || {
-                let connection = rustls::ServerConnection::new(config).unwrap();
-                let mut tls = rustls::StreamOwned::new(connection, stream);
-                let mut request = [0u8; 4096];
-                if tls.read(&mut request).is_ok() {
-                    let _ = tls.write_all(
-                        b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nsecure",
-                    );
-                    let _ = tls.flush();
-                }
-            }));
-        }
-        for handler in handlers {
-            let _ = handler.join();
-        }
-    });
-    let url = format!("https://127.0.0.1:{}/secure", address.port());
-
-    // Default trust store rejects the self-signed test certificate.
-    let untrusted = NativeHttp::default();
-    let error =
-        futures::executor::block_on(untrusted.execute(HttpRequest::get(url.clone()))).unwrap_err();
-    let message = error.message.to_lowercase();
-    assert!(
-        message.contains("certificate")
-            || message.contains("tls")
-            || message.contains("unknown issuer")
-            || message.contains("invalid peer"),
-        "{error}"
-    );
-
-    // Explicit PEM roots allow the HTTPS request.
-    let trusted = NativeHttp::with_trusted_root_pem(&root_pem).unwrap();
-    let response =
-        futures::executor::block_on(trusted.execute(HttpRequest::get(url.clone()))).unwrap();
-    assert_eq!(response.status, 200);
-    assert_eq!(response.body, b"secure");
-
-    // The environment builder applies configured roots to its capabilities.
-    let dir = TempDir::new();
-    let environment = NativeEnvironment::new(dir.path().join("storage"))
-        .with_trusted_root_pem(&root_pem)
-        .unwrap();
-    let response = futures::executor::block_on(
-        environment
-            .capabilities()
-            .http()
-            .execute(HttpRequest::get(url)),
-    )
-    .unwrap();
-    assert_eq!(response.status, 200);
-    assert_eq!(response.body, b"secure");
-    server.join().unwrap();
-
-    assert!(NativeHttp::with_trusted_root_pem(b"not a pem bundle").is_err());
-}
-
-#[test]
-fn native_clipboard_round_trip_when_display_available() {
-    if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-        eprintln!("skipping native clipboard round-trip: no DISPLAY or WAYLAND_DISPLAY available");
-        return;
-    }
-    let dir = TempDir::new();
-    let environment = NativeEnvironment::new(dir.path().join("storage"));
-    let capabilities = environment.capabilities();
-    let expected = format!("sundae-clipboard-{}", std::process::id());
-    futures::executor::block_on(capabilities.clipboard().write_text(expected.clone())).unwrap();
-    let actual = futures::executor::block_on(capabilities.clipboard().read_text()).unwrap();
-    assert_eq!(actual, expected);
 }

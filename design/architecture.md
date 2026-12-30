@@ -11,9 +11,9 @@ composition, assets, and delivery — while iced supplies layout, widgets, event
                               │
         ┌─────────────────────┼─────────────────────┐
         ▼                     ▼                     ▼
-   sundae-kit           sundae-core            sundae-macros
-   widgets and          runtime, route tree,    routes!, asset!,
-   typed styling        commands, target API   generated glue
+   iced widgets        sundae-core            sundae-macros
+   (sundae::widget)    runtime, route tree,    routes!, asset!,
+                       commands, target API   generated glue
         │                     │
         └──────────┬──────────┘
                    ▼
@@ -132,14 +132,17 @@ changing the ownership model.
 
 ## Boundaries that stay clean
 
-- `sundae-core` does not depend on a target crate. It refers to history, URLs, and storage only
-  through target-provided interfaces.
-- Pages do not depend on the target. They return elements and commands through the kit and core.
+- `sundae-core` does not depend on a target crate. It refers to history and URLs only through
+  target-provided interfaces.
+- Pages do not depend on the target. They return iced elements (built through `sundae::widget`) and
+  commands through the facade and core.
 - Layouts do not know child page types. They receive an already-mapped outlet element.
 - Targets do not define state or routing semantics. They provide drivers, assets, build pipelines,
   and execution.
-- The kit does not decide whether an asset is embedded or remote. It accepts a logical asset and the
-  target resolves it.
+- Views do not decide whether an asset is embedded or remote. They use logical assets and the target
+  resolves them.
+- Platform I/O is neither core nor target state: storage, HTTP, clipboard, and time belong to the
+  application's own platform crates. Targets own only delivery seams (D62).
 
 See [Crates](crates.md) for the concrete crate graph and [Delivery targets](delivery/targets.md) for
 the target contract.

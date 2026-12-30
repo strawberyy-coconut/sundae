@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 
 use sundae_core::AssetStrategy;
 use sundae_target::external::{
-    EXTERNAL_PROTOCOL_VERSION, ExternalAssetStrategies, ExternalBuildRequest, ExternalCapability,
+    EXTERNAL_PROTOCOL_VERSION, ExternalAssetStrategies, ExternalBuildRequest,
     ExternalCompileTarget, ExternalError, ExternalRequest, ExternalResponse, read_message,
     toml_to_json, write_message,
 };
 use sundae_target::{
-    Artifacts, BuildCtx, Capability, CompileTargetRequirement, DevCtx, DevSession, Profile, Target,
+    Artifacts, BuildCtx, CompileTargetRequirement, DevCtx, DevSession, Profile, Target,
     TargetError, TargetOptions,
 };
 
@@ -22,7 +22,6 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_millis(500);
 pub struct ExternalTarget {
     name: &'static str,
     program: PathBuf,
-    capabilities: &'static [Capability],
     compile_target: CompileTargetRequirement,
     strategies: ExternalAssetStrategies,
 }
@@ -46,12 +45,6 @@ impl ExternalTarget {
         let mut session = ProtocolSession::start(&program)?;
         let declaration = handshake(&mut session, name, &mut |_| {})?;
         session.finish();
-        let capabilities: Vec<Capability> = declaration
-            .capabilities
-            .iter()
-            .map(|capability| capability.to_capability())
-            .collect();
-        let capabilities: &'static [Capability] = Box::leak(capabilities.into_boxed_slice());
         let compile_target = match declaration.compile_target {
             ExternalCompileTarget::Host => CompileTargetRequirement::Host,
             ExternalCompileTarget::Exact { triple } => {
@@ -62,7 +55,6 @@ impl ExternalTarget {
         Ok(Self {
             name: Box::leak(name.to_owned().into_boxed_str()),
             program,
-            capabilities,
             compile_target,
             strategies: declaration.asset_strategy,
         })
@@ -87,10 +79,6 @@ impl Target for ExternalTarget {
 
     fn compile_target(&self) -> CompileTargetRequirement {
         self.compile_target
-    }
-
-    fn capabilities(&self) -> &'static [Capability] {
-        self.capabilities
     }
 
     fn build(&self, ctx: &mut BuildCtx<'_>) -> Result<Artifacts, TargetError> {
@@ -199,7 +187,6 @@ fn executable_name(name: &str) -> String {
 
 struct HandshakeDeclaration {
     asset_strategy: ExternalAssetStrategies,
-    capabilities: Vec<ExternalCapability>,
     compile_target: ExternalCompileTarget,
 }
 
@@ -225,7 +212,6 @@ fn handshake(
                 target,
                 compile_target,
                 asset_strategy,
-                capabilities,
             } => {
                 if protocol != EXTERNAL_PROTOCOL_VERSION {
                     return Err(TargetError::new(format!(
@@ -240,7 +226,6 @@ fn handshake(
                 }
                 return Ok(HandshakeDeclaration {
                     asset_strategy,
-                    capabilities,
                     compile_target,
                 });
             }

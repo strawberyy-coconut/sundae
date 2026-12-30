@@ -8,9 +8,9 @@ use serde::Deserialize;
 use sundae_build::Config;
 use sundae_core::{Asset, AssetStrategy};
 use sundae_target::{
-    Artifacts, BuildCtx, BuildRequest, Capability, CaptureLogger, CargoCommand,
-    CompileTargetRequirement, DevCtx, DevSession, LogLevel, Logger, Profile, ReloadBus, RunCommand,
-    Target, TargetError, TargetOptions, ValidationError, hash_hex, validate_target,
+    Artifacts, BuildCtx, BuildRequest, CaptureLogger, CargoCommand, CompileTargetRequirement,
+    DevCtx, DevSession, LogLevel, Logger, Profile, ReloadBus, RunCommand, Target, TargetError,
+    TargetOptions, ValidationError, hash_hex, validate_target,
 };
 
 #[derive(Debug, Deserialize)]
@@ -104,10 +104,6 @@ impl Target for WebTarget {
 
     fn compile_target(&self) -> CompileTargetRequirement {
         CompileTargetRequirement::Exact("wasm32-unknown-unknown")
-    }
-
-    fn capabilities(&self) -> &'static [Capability] {
-        &[Capability::HashedUrlAssets, Capability::FileDialog]
     }
 
     fn validate_request(

@@ -5,8 +5,8 @@ use toml::Value;
 
 use crate::config::{ConfigError, TargetOptions};
 use crate::{
-    Artifacts, BuildCtx, BuildRequest, Capability, CompileTargetRequirement, DevCtx, DevSession,
-    Profile, TargetError,
+    Artifacts, BuildCtx, BuildRequest, CompileTargetRequirement, DevCtx, DevSession, Profile,
+    TargetError,
 };
 
 /// The delivery target contract: everything between a ready app and a user
@@ -24,11 +24,6 @@ pub trait Target {
     /// The compilation target this target requires. Defaults to the host.
     fn compile_target(&self) -> CompileTargetRequirement {
         CompileTargetRequirement::Host
-    }
-
-    /// Coarse capabilities advertised to the CLI and kit.
-    fn capabilities(&self) -> &'static [Capability] {
-        &[]
     }
 
     /// Optional in-process validation of the request and raw target configuration.

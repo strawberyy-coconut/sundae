@@ -56,14 +56,14 @@ domain messages), and an `App` with:
   driver;
 - `App::route()`, `page_id()`, `layout_ids()`, `guard_loop()`, and generated `page_*`/`layout_*`
   accessors named after the route variant in snake case;
-- `HostedApp` for the default-shared app: target crates call `A::create(capabilities)`, `visit`,
+- `HostedApp` for the default-shared app: target crates call `A::create()`, `visit`,
   `update_with_effects`, `flush_history`, `handle_history_event`, `take_pending_tasks`,
   `subscriptions`, and `view` without each app copying a platform host loop.
 
 The generated app implements `HostedApp` with `type View<'a> = sundae::Element<'a, AppMessage>`.
 Platform hosts live in the target crates: `sundae_vanilla_target::run_app::<App>()` and
-`sundae_web_target::run_app::<App>()` own the iced application callbacks, history driver, capability
-construction, not-found fallback, and (native) `--headless`/`SUNDAE_HEADLESS` mode. The browser host
+`sundae_web_target::run_app::<App>()` own the iced application callbacks, history driver,
+not-found fallback, and (native) `--headless`/`SUNDAE_HEADLESS` mode. The browser host
 also wraps app messages so it can poll history and lifts generated subscriptions into the same
 message type. A generated application's `src/main.rs` only names `routes::App` and calls the target's
 `run_app`.
@@ -155,17 +155,21 @@ then navigate to the login page” predictable: a login guard observes the new s
 a page never sees stale shared state after its own emitted change; the rerender after the update
 uses the updated state.
 
-## Effects and capabilities
+## Effects and platform I/O
 
-Effectful operations are represented by tasks constructed with capabilities from the environment:
+Effectful operations are represented by tasks and subscriptions the owner returns in its command:
 
-- HTTP requests, storage reads and writes, timers, clipboard access, and platform dialogs;
+- own tasks built with `Cmd::task(Task::future(...))` or `Task::perform`, over any future the
+  application supplies;
 - subscriptions to clocks, input sources, sockets, or browser events;
 - navigation intents.
 
-The environment is injected by the target and supplied to code that constructs effects. Tests
-substitute memory or fake implementations. It is not ambient state and is not stored inside state
-domains.
+Sundae injects no capability environment (D62). Storage, HTTP, clipboard, time, and other platform
+I/O are ordinary application dependencies on the platform crates chosen by the app (`gloo`,
+`web-sys`, `ureq`, `arboard`, and so on); a cross-target app wraps those behind its own `cfg`-selected
+functions or a small application-owned module. Async results return as messages, so ownership and
+stale-delivery rules are unchanged. Tests substitute whichever fake future or channel the
+application's own code accepts.
 
 A subscription belongs to its owner. Page and layout subscriptions are created and re-evaluated as
 that instance updates, and disappear when the instance unmounts. App-domain subscriptions last as
@@ -206,5 +210,5 @@ identity and memoized views, not in adding a second state graph.
 
 Updates are ordinary functions over values. A domain or page can be tested by constructing the
 extractor values it asks for, calling `update`, and inspecting the returned command. The app can be
-driven message by message with a memory history driver and fake capabilities. No global runtime is
-required, and tests can run in parallel without sharing state.
+driven message by message with a memory history driver and test-owned async channels. No global
+runtime is required, and tests can run in parallel without sharing state.

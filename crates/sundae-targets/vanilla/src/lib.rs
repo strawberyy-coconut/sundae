@@ -6,18 +6,11 @@
 
 #![forbid(unsafe_code)]
 
-#[cfg(not(target_arch = "wasm32"))]
-mod capabilities;
 mod driver;
 mod host;
 mod supervisor;
 mod target;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub use capabilities::{
-    FileStorage, NativeClipboard, NativeClock, NativeEnvironment, NativeHttp, capabilities,
-    capabilities_with_trusted_root_pem,
-};
 pub use driver::NativeDriver;
 #[cfg(not(target_arch = "wasm32"))]
 pub use host::{iced, run, run_app, run_with_subscription, window_title};

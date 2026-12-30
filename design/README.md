@@ -1,6 +1,6 @@
 # Sundae design
 
-> Status: early implementation · Design settled 2026-12-27 → 2026-12-29 · Milestones 1–3 implemented; milestone 4 core, asset declarations/manifest pipeline, hook/build library, initial kit, target toolbox, native/web targets with dev supervision and browser history backend, generated `App` runtime/view/outlet glue and Driver integration from `routes!` shared/domain headers, native iced window hosting with a runnable starter UI, wasm-bindgen glue staging, browser iced WebGL hosting, owner subscriptions/full init effects, real native/web capability providers with native rustls HTTPS, versioned external target process protocol, cross-platform process-tree cleanup, real-browser-verified WebGL hosting and capabilities, and runnable native/web CLI starters implemented
+> Status: early implementation · Design settled 2026-12-27 → 2026-12-29 · Milestones 1–3 implemented; milestone 4 core, asset declarations/manifest pipeline, hook/build library, target toolbox, native/web targets with dev supervision and browser history backend, generated `App` runtime/view/outlet glue and Driver integration from `routes!` shared/domain headers, native iced window hosting with a runnable starter UI, wasm-bindgen glue staging, browser iced WebGL hosting, owner subscriptions/full init effects, versioned external target process protocol v3, cross-platform process-tree cleanup, real-browser-verified WebGL hosting, and runnable native/web CLI starters implemented; `sundae-kit` and platform capability providers removed (D61, D62)
 
 Sundae is a metaframework for [iced](https://github.com/iced-rs/iced): typed pages and layouts, an
 explicit route tree, app-owned shared state, logical assets, build hooks, and delivery targets for
@@ -17,11 +17,10 @@ persistent layouts, and application-wide state.
 | [Vision](vision.md) | Problem, goals, non-goals, and principles |
 | [Architecture](architecture.md) | Layers, dependency rules, and the shape of an application |
 | [Runtime](runtime.md) | Messages, commands, tasks, subscriptions, and effect ordering |
-| [State](state.md) | Ownership, app-wide shared state, layout state, and services |
+| [State](state.md) | Ownership, app-wide shared state, layout state, and platform I/O |
 | [Routing](routing.md) | The module-based route table, matchit matching, history, and navigation |
 | [Layouts](layouts.md) | Persistent layout instances, outlets, extractors, guards, and preservation |
 | [Pages](pages.md) | The page contract and page lifecycle |
-| [UI kit](ui-kit.md) | Widgets, typed styling, and theme tokens |
 | [Assets](assets.md) | `asset!`, embed vs URL strategies, hashing, and dev/release behavior |
 | [Hooks](hooks.md) | `sundae.toml` hooks, watching, and build ordering |
 | [Diagnostics](diagnostics.md) | Build-time validation and readable failures |
@@ -50,7 +49,7 @@ App
   └─ active page
         │
         ▼
-iced runtime, kit, and target driver
+iced widgets, runtime, and target driver
 ```
 
 The route tree is also the layout tree and the state-ownership tree. A layout is an explicit block in

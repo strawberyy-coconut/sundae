@@ -78,27 +78,6 @@ pub enum CompileTargetRequirement {
     Exact(&'static str),
 }
 
-/// A coarse capability advertised by a target.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Capability {
-    /// Clipboard read/write support.
-    Clipboard,
-    /// Native or browser file dialogs.
-    FileDialog,
-    /// Drag-and-drop file input.
-    FileDrop,
-    /// Assets can be embedded in the artifact.
-    EmbeddedAssets,
-    /// Assets can be served from hashed URLs.
-    HashedUrlAssets,
-    /// Assets can be inlined into generated text artifacts.
-    InlineAssets,
-    /// Async or synchronous storage access.
-    Storage,
-    /// HTTP client capability.
-    Http,
-}
-
 /// A runnable local command produced by a target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunCommand {

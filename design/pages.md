@@ -74,8 +74,9 @@ at compile time.
 
 Extraction is synchronous and read-only. The page never receives mutable access to shared or layout
 state, a history driver, or a target handle. It requests effects through commands: messages to an
-ancestor owner, typed navigation, or tasks constructed with injected capabilities. No extractor
-hands out an owned state handle that could be stored across calls.
+ancestor owner, typed navigation, or tasks built from the owner's messages and futures
+(`Cmd::task(Task::future(...))`). No extractor hands out an owned state handle that could be stored
+across calls.
 
 Exact dispatch for borrowed extractors (higher-ranked lifetimes and generated function adapters) is
 an implementation prototype tracked in [Open questions](open-questions.md). The ownership rule is
@@ -97,7 +98,7 @@ create a new page; the page receives the new query through its extractors. A par
 alters the page key creates a new page and prevents results from the old page from being applied.
 
 A page module has one mount point in the first version. Reusing presentation between pages is done
-with shared functions, kit components, or layout chrome — not by mounting the same page module in
+with shared functions, ordinary component functions, or layout chrome — not by mounting the same page module in
 two places. Extractor signatures already keep pages independent of a generated context type, so
 multiple mounts can be reconsidered later without changing page code; the route table and identity
 rules stay single-mount until that design is needed.
@@ -135,8 +136,8 @@ rule is fixed even though that convenience is deferred.
 
 ## Rendering
 
-`view` builds an `Element` from the kit, raw iced widgets, and page messages. It is pure with respect
-to application state. Layout chrome is supplied by ancestor layouts; a page does not wrap itself in
+`view` builds an `Element` from iced widgets (re-exported as `sundae::widget`) and page messages. It
+is pure with respect to application state. Layout chrome is supplied by ancestor layouts; a page does not wrap itself in
 the app shell.
 
 Widget-local state such as focus, text selection, and scroll position belongs to iced’s widget tree,
@@ -144,10 +145,21 @@ not to the page model. The page model stores what the application needs to reaso
 such as the text value or which tab is selected. Stable widget identity keeps that local state
 attached across ordinary rerenders.
 
+## Platform I/O
+
+Sundae injects no capability environment and owns no storage, HTTP, clipboard, or clock traits. When
+a page or domain needs platform I/O, it constructs a command from its own client or async function,
+for example `Cmd::task(Task::future(async move { ... }))` over an application-owned client. Native
+and web differences are handled by the application through `cfg`-selected code or an
+application-owned wrapper crate; `gloo`, `web-sys`, `ureq`, `arboard`, and similar crates are
+ordinary dependencies. Async results return as messages, and the ownership and stale-delivery rules
+above still apply. The framework only supplies the logical seams its own semantics need: the
+history `Driver` and asset delivery.
+
 ## Pages are not components
 
-A page is a route-owned Elm instance with navigation lifetime. Reusable UI belongs in the kit or in
-ordinary component functions that take props and return elements. There is no requirement that
+A page is a route-owned Elm instance with navigation lifetime. Reusable UI belongs in ordinary
+component functions that take props and return elements. There is no requirement that
 every visual component become a page, a layout, or a state domain.
 
 Within a page, state shared by several subviews can be owned by the page model and passed down as

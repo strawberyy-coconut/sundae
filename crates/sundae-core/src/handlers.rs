@@ -43,7 +43,7 @@ impl_guard_handler!(A0, A1, A2, A3, A4, A5);
 /// Adapter for a page or layout `init` function.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a valid `init` function for a page or layout",
-    note = "`init` takes only extractor parameters (for example `Capabilities`, `Path<T>`, `Query<T>`, `Scope<L>`, or a domain `View`) and returns `(State, Cmd<Message>)`"
+    note = "`init` takes only extractor parameters (for example `Path<T>`, `Query<T>`, `Scope<L>`, or a domain `View`) and returns `(State, Cmd<Message>)`"
 )]
 pub trait InitHandler<'a, C, Args> {
     /// The owner state type produced by `init`.

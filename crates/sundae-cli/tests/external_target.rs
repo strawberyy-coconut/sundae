@@ -116,20 +116,19 @@ request = read_message()
 if not request or request.get("type") != "handshake":
     send_error("handshake_required", "expected handshake")
     sys.exit(0)
-if request.get("protocol") != 2:
-    send_error("unsupported_protocol", "only protocol 2 is supported")
+if request.get("protocol") != 3:
+    send_error("unsupported_protocol", "only protocol 3 is supported")
     sys.exit(0)
 
 send({
     "type": "handshake",
-    "protocol": 2,
+    "protocol": 3,
     "target": "fixture",
     "compile_target": {"kind": "host"},
     "asset_strategy": {
         "debug": {"kind": "embed"},
         "release": {"kind": "embed"},
     },
-    "capabilities": ["storage", "http"],
 })
 
 while True:

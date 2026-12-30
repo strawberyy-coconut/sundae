@@ -91,8 +91,8 @@ fn new_generates_vanilla_and_vanilla_web_projects() {
     assert!(routes.contains("sundae::routes!"), "{routes}");
     assert!(routes.contains("shared = Shared;"), "{routes}");
     assert!(routes.contains("domain counter = counter;"), "{routes}");
-    assert!(routes.contains("Capabilities"), "{routes}");
-    assert!(routes.contains("Task::future"), "{routes}");
+    assert!(routes.contains("sundae::widget"), "{routes}");
+    assert!(!routes.contains("Capabilities"), "{routes}");
     assert!(routes.contains("\"/\" => home::Page"), "{routes}");
     let main = fs::read_to_string(native_root.join("src/main.rs")).unwrap();
     assert!(

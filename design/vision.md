@@ -57,9 +57,8 @@ a build script happens to discover.
   are visible in one tree. No filesystem discovery, runtime registration, or global registry.
 - **Persistent structure by declaration.** A layout survives navigation inside its block and is
   dropped when navigation leaves it. This is determined by the route tree, not by heuristics.
-- **Typed boundaries.** Route parameters, reverse routing, messages, read-only extractors, asset
-  references, and shared capabilities are checked by Rust. Unsupported combinations fail during
-  compilation.
+- **Typed boundaries.** Route parameters, reverse routing, messages, read-only extractors, and asset
+  references are checked by Rust. Unsupported combinations fail during compilation.
 - **Assets are logical.** Application code names an asset once. The target decides whether it is
   embedded or served by URL; the page does not know.
 - **Targets own delivery.** Native and web differ in bundling, reload, and process model. The core
@@ -73,7 +72,11 @@ a build script happens to discover.
 - A Sundae-specific renderer plugin API or custom paint backend. Targets use the iced stack.
 - Filesystem-based page discovery. Route topology is declared.
 - Signals, fine-grained reactive stores, ambient event buses, or mutable global state handles.
-- Utility-CSS compilation. Styling is typed through the kit and theme tokens.
+- A Sundae-owned widget kit, theme token system, or utility-CSS compatibility layer. Views use iced
+  widgets and iced styling directly; Sundae adds no styling layer of its own.
+- A platform capability layer for storage, HTTP, clipboard, or time. Application code and platform
+  crates such as `gloo`, `web-sys`, `ureq`, or `arboard` own that I/O; Sundae owns only the seams its
+  own invariants need: the history `Driver` and asset delivery.
 - Generic framework scopes or dependency-injection containers. The owners are the app, layouts, and
   pages.
 
@@ -94,5 +97,5 @@ a build script happens to discover.
 
 ## Status
 
-This is a pre-implementation design. Syntax sketches show intended shapes, not final APIs. Settled
+Sundae is in early implementation. Syntax sketches show intended shapes, not final APIs. Settled
 decisions are indexed in [Decisions](decisions.md); implementation order is in [Roadmap](roadmap.md).

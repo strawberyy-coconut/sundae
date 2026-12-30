@@ -16,12 +16,11 @@ use sundae_build::AssetManifest;
 use sundae_core::AssetStrategy;
 
 use crate::{
-    Artifacts, BuildRequest, Capability, CompileTargetRequirement, LogLevel, LogRecord, Profile,
-    RunCommand,
+    Artifacts, BuildRequest, CompileTargetRequirement, LogLevel, LogRecord, Profile, RunCommand,
 };
 
 /// Version of the external target JSON-lines protocol implemented here.
-pub const EXTERNAL_PROTOCOL_VERSION: u32 = 2;
+pub const EXTERNAL_PROTOCOL_VERSION: u32 = 3;
 
 /// A protocol framing or decoding failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,8 +128,6 @@ pub enum ExternalResponse {
         compile_target: ExternalCompileTarget,
         /// Asset strategy for debug and release profiles.
         asset_strategy: ExternalAssetStrategies,
-        /// Coarse capabilities advertised by the target.
-        capabilities: Vec<ExternalCapability>,
     },
     /// One streamed log record.
     Log {
@@ -278,58 +275,6 @@ pub struct ExternalAssetStrategies {
     pub debug: ExternalAssetStrategy,
     /// Strategy used for release builds.
     pub release: ExternalAssetStrategy,
-}
-
-/// Coarse capability declaration.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ExternalCapability {
-    /// Clipboard access.
-    Clipboard,
-    /// File dialogs.
-    FileDialog,
-    /// File drag/drop.
-    FileDrop,
-    /// Embedded assets.
-    EmbeddedAssets,
-    /// Hashed URL assets.
-    HashedUrlAssets,
-    /// Inline assets.
-    InlineAssets,
-    /// Storage access.
-    Storage,
-    /// HTTP access.
-    Http,
-}
-
-impl ExternalCapability {
-    /// Convert from an in-process capability.
-    pub fn from_capability(capability: Capability) -> Self {
-        match capability {
-            Capability::Clipboard => Self::Clipboard,
-            Capability::FileDialog => Self::FileDialog,
-            Capability::FileDrop => Self::FileDrop,
-            Capability::EmbeddedAssets => Self::EmbeddedAssets,
-            Capability::HashedUrlAssets => Self::HashedUrlAssets,
-            Capability::InlineAssets => Self::InlineAssets,
-            Capability::Storage => Self::Storage,
-            Capability::Http => Self::Http,
-        }
-    }
-
-    /// Convert into an in-process capability.
-    pub fn to_capability(self) -> Capability {
-        match self {
-            Self::Clipboard => Capability::Clipboard,
-            Self::FileDialog => Capability::FileDialog,
-            Self::FileDrop => Capability::FileDrop,
-            Self::EmbeddedAssets => Capability::EmbeddedAssets,
-            Self::HashedUrlAssets => Capability::HashedUrlAssets,
-            Self::InlineAssets => Capability::InlineAssets,
-            Self::Storage => Capability::Storage,
-            Self::Http => Capability::Http,
-        }
-    }
 }
 
 /// Log severity in protocol frames.
@@ -517,7 +462,7 @@ mod tests {
             .unwrap();
         assert!(matches!(
             decoded,
-            ExternalRequest::Handshake { protocol: 2, .. }
+            ExternalRequest::Handshake { protocol: 3, .. }
         ));
 
         let response = ExternalResponse::Artifacts {
@@ -548,11 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn converts_capabilities_and_run_commands() {
-        assert_eq!(
-            ExternalCapability::from_capability(Capability::Http).to_capability(),
-            Capability::Http
-        );
+    fn converts_run_commands() {
         let command = RunCommand::new("tool").arg("--flag").env("A", "B");
         let round_trip = ExternalRunCommand::from_command(&command).into_command();
         assert_eq!(round_trip, command);

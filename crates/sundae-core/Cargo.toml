@@ -6,12 +6,14 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-futures.workspace = true
 iced-futures.workspace = true
 iced-runtime.workspace = true
 serde.workspace = true
 serde_urlencoded.workspace = true
 sundae-routing.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
 
 [lints]
 workspace = true

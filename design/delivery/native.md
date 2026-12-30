@@ -8,7 +8,7 @@ cross-compilation toolchain unless the application chooses one.
 
 - Cargo builds the application binary for the host target.
 - The asset strategy is **Embed**. `asset!` values resolve to bytes and metadata in the executable.
-- Image, SVG, and font data needed by the kit are loaded from embedded handles.
+- Image, SVG, and font data referenced by views are loaded from embedded handles.
 - The final artifact is the executable. Copying it elsewhere keeps assets working.
 - No hashing or distribution directory is required because there are no external asset names to
   cache. A content hash may still exist in the descriptor for diagnostics and change detection.
@@ -31,8 +31,8 @@ A native application has no address bar, so its in-memory history is not visible
 Desktop integrations may register a custom URL scheme or accept a path on launch; parsing that input
 ends at the same route resolver and guards as any other navigation.
 
-`sundae_vanilla_target::run_app::<App>()` is the standard native host. It creates `NativeDriver` and the
-target capabilities, runs the generated app through `HostedApp`, flushes pending history actions, and
+`sundae_vanilla_target::run_app::<App>()` is the standard native host. It creates `NativeDriver`, runs
+the generated app through `HostedApp`, flushes pending history actions, and
 folds `NativeDriver` events back into the app after each turn. Generated `src/main.rs` files only call
 this function; the host loop is not part of user code. Passing `--headless` (or setting
 `SUNDAE_HEADLESS`) resolves the initial location through the same app without opening a window and
@@ -49,7 +49,7 @@ prints `resolved <location>` for CI checks.
 5. stops the old process and starts the rebuilt one when a relevant file changes.
 
 Restarting resets in-memory application state, which is the honest behavior for a rebuilt binary.
-Persistent state must go through a storage capability. Asset-only changes that are embedded still
+Persistent state requires the application's own storage code (D62). Asset-only changes that are embedded still
 require rebuilding the binary because the bytes live inside it; unhashed development URL behavior is
 a web concern.
 
@@ -57,39 +57,18 @@ Child process cleanup follows the same rule as hooks: the CLI owns the process t
 group on Unix, a Job Object on Windows) and does not leave a stale application or background child
 running after a failed build, rebuild, or exit.
 
-### Native HTTP TLS and trusted roots
+## Platform I/O
 
-Native HTTP uses `ureq` with rustls (`aws-lc-rs` provider) and trusts the bundled Mozilla/webpki root
-store by default. Applications that need a private or self-signed CA can supply trusted roots
-explicitly:
-
-```rust
-let root_pem = std::fs::read("private-ca.pem")?;
-let capabilities =
-    sundae_vanilla_target::capabilities_with_trusted_root_pem(&root_pem)?;
-```
-
-Or configure an environment directly with `NativeHttp::with_trusted_root_pem(pem)`,
-`NativeHttp::with_trusted_root_der(der)`, `NativeHttp::with_tls_config(config)`, or
-`NativeEnvironment::with_trusted_root_pem(pem)`. Explicit roots replace the bundled webpki store;
-to trust both public and private roots, pass a combined PEM bundle (or build a custom
-`ureq::tls::TlsConfig` with `NativeHttp::with_tls_config`).
-
-## Capabilities
-
-Native capabilities include window management, keyboard and pointer input, IME and clipboard where
-the platform integration supports them, and file selection or drop where implemented. A kit widget
-requiring a capability the native target does not provide fails at compile time at that widget, not
-at the moment the user interacts with it.
+The native target supplies the iced runtime, windowing, and history driver. It ships no storage,
+HTTP, TLS, clipboard, or clock providers (D62). Applications that need them depend on the crates
+they prefer (`ureq` or `reqwest` with the TLS stack they choose, `arboard`, `std::time`, and so on),
+wrapping target differences themselves when the same domain must also run on the web.
 
 Accessibility is whatever iced and the platform windowing integration provide. Sundae does not
 promise a platform accessibility tree beyond that stack.
 
-The native clipboard provider keeps its platform clipboard handle on a dedicated worker thread so
-X11/Wayland selection ownership survives between capability calls. Display-dependent tests are
-gated on `DISPLAY`/`WAYLAND_DISPLAY`: the OS clipboard round-trip test and the generated native
-starter window liveness/title check run under Xvfb or a real session and skip cleanly without a
-display.
+The generated native starter's window liveness/title check is display-gated on
+`DISPLAY`/`WAYLAND_DISPLAY` and skips cleanly without a display.
 
 ## Configuration and outputs
 

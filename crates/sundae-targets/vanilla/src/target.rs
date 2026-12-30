@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use sundae_core::AssetStrategy;
 use sundae_target::{
-    Artifacts, BuildCtx, BuildRequest, Capability, CargoCommand, DevCtx, DevSession, Profile,
-    RunCommand, Target, TargetError, TargetOptions,
+    Artifacts, BuildCtx, BuildRequest, CargoCommand, DevCtx, DevSession, Profile, RunCommand,
+    Target, TargetError, TargetOptions,
 };
 
 use crate::supervisor::{NativeSupervisor, SupervisorConfig};
@@ -63,14 +63,6 @@ impl Target for NativeTarget {
 
     fn asset_strategy(&self, _profile: Profile) -> AssetStrategy {
         AssetStrategy::Embed
-    }
-
-    fn capabilities(&self) -> &'static [Capability] {
-        &[
-            Capability::EmbeddedAssets,
-            Capability::Clipboard,
-            Capability::FileDialog,
-        ]
     }
 
     fn validate_request(

@@ -4,8 +4,7 @@ use iced_futures::Subscription;
 use iced_runtime::Task;
 
 use crate::{
-    Capabilities, Cmd, Driver, HistoryAction, HistoryEvent, Nav, NavAccumulator, OwnerMessage,
-    UpstreamTarget,
+    Cmd, Driver, HistoryAction, HistoryEvent, Nav, NavAccumulator, OwnerMessage, UpstreamTarget,
 };
 
 /// Maximum number of synchronous ancestor-message waves in one root update.
@@ -153,8 +152,8 @@ pub trait HostedApp: RuntimeApp + 'static {
     where
         Self: 'a;
 
-    /// Build the app with target capabilities and default shared state.
-    fn create(capabilities: Capabilities) -> Self;
+    /// Build the app with default shared state.
+    fn create() -> Self;
 
     /// Resolve and mount a location, such as the driver's initial path.
     fn visit(&mut self, location: &str);

@@ -22,7 +22,7 @@ Each step should produce tests that the next step depends on.
   then tasks and subscriptions. Add the wave cap, `try_batch` conflict error, and debug/release
   conflict behavior.
 - Prove page, layout, and app-domain ownership with reducers that do not depend on iced widgets.
-- Add a small fake capability environment for deterministic async tests.
+- Use test-owned async channels to hold task results in flight for deterministic async tests.
 - Write tests for stale page results, shared work surviving navigation, guards seeing updated state,
   and conflicting navigation intents.
 
@@ -52,15 +52,14 @@ Each step should produce tests that the next step depends on.
 - Verify widget identity for common persistent chrome cases such as a scrollable sidebar around a
   changing outlet.
 
-## 5. Kit and native target
+## 5. Native target
 
-- Build the initial widget set and typed theme tokens on iced.
 - Implement `sundae-vanilla-target` with the host iced stack, embedding strategy, native history driver, and
   restart-on-rebuild development.
-- Connect generated pages and layouts to a real window and widget tree.
+- Connect generated pages and layouts to a real window and widget tree using plain iced widgets.
 - Test asset dimensions and embedded image/font loading.
 - Prove that a small native app can be written using only the facade, route table, pages, layouts,
-  and kit.
+  and iced widgets.
 
 ## 6. Assets in release builds
 
@@ -91,7 +90,7 @@ Each step should produce tests that the next step depends on.
   Cargo.
 - Define and test the external target process protocol with a small non-Rust target fixture once the
   built-in targets use only the public target API.
-- Add compile-fail and snapshot tests for target, extractor, and capability diagnostics.
+- Add compile-fail and snapshot tests for target, extractor, and handler diagnostics.
 
 ## 9. CLI and starter projects
 

@@ -39,19 +39,13 @@ pub enum Message {
     About,
 }
 
-/// Mount the shell and, if the notebook has not been read yet, ask the
-/// domain to load it from storage.
-pub fn init(notebook: notebook::View<'_>) -> (Shell, Cmd<Message>) {
-    let hydrate = if notebook.loaded() {
-        Cmd::none()
-    } else {
-        Cmd::send(notebook::Message::Hydrate)
-    };
+/// Mount the shell.
+pub fn init() -> (Shell, Cmd<Message>) {
     (
         Shell {
             title: "Field Notes".to_owned(),
         },
-        hydrate,
+        Cmd::none(),
     )
 }
 

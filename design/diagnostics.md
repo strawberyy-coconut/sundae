@@ -11,8 +11,8 @@ imports or, worse, produce an application that silently does nothing at runtime.
 2. **Macro expansion** during `cargo check`: route table syntax, path and parameter rules, asset
    declarations, and generated item validity.
 3. **Trait and feature errors** from generated references: a page, layout, or guard whose extractor
-   parameters the active tree cannot supply, a target capability that is absent, or an impossible
-   feature pair.
+   parameters the active tree cannot supply, a view output that is not an iced element, or an
+   impossible feature pair.
 4. **Composed build checks** for facts that no single macro invocation can see, such as target-level
    conflicts or hook outputs. These report before the final artifact is assembled.
 5. **Runtime errors** only for genuinely dynamic facts: a URL with no matching page, a failed
@@ -67,8 +67,8 @@ knows them.
 The same constraints are enforced when Cargo is invoked directly:
 
 - mutually exclusive target features produce one `compile_error!` sentence at the crate root;
-- missing required capabilities are expressed as unsatisfied trait bounds on the widget or driver
-  that needs them;
+- unsupported target/platform feature combinations are expressed as unsatisfied trait bounds or
+  `compile_error!` at the boundary that needs them;
 - a target crate that cannot compile for the selected platform uses `cfg` and `compile_error!` so
   the first error explains the target mismatch rather than listing missing platform imports.
 
@@ -78,13 +78,14 @@ metadata so they cannot drift into different opinions about what is supported.
 
 ## Trait diagnostics
 
-Kit widgets that require target capabilities and generated extractor requirements use
+Generated extractor requirements and lifecycle handler shapes use
 `#[diagnostic::on_unimplemented]` where stable Rust supports it. A missing implementation should say
-what the application asked for and what the target offers:
+what the application asked for and what the framework expects:
 
 ```text
-the widget `file_drop` requires file-drop support, which the current target does not provide
-  help: enable the target’s file-drop capability or remove the widget
+error[E0277]: `()` is not a valid `view` output for a page or layout
+  = note: `view` should return `sundae::View<Message>` (owned, no lifetime annotations) or borrowed
+          `sundae::Element<'_, Message>`; build elements from iced widgets and finish with `.into()`
 ```
 
 `trybuild` UI tests keep these messages stable. A change to a generated bound that turns a readable
@@ -103,7 +104,7 @@ explanation into a page of type noise is a regression.
 - Handler signature mismatches (`init`, `update`, `view`, `subscriptions`, guards, layout outlet
   views) use `#[diagnostic::on_unimplemented]` notes stating the expected parameter and return shape;
   a non-element `view` output reports that the type is not a valid view output and names the expected
-  kit `Element`. A layout missing `LayoutOwner` names the layout type, the missing trait, and gives
+  facade `Element`/`View`. A layout missing `LayoutOwner` names the layout type, the missing trait, and gives
   the implementation shape.
 - `asset!` errors include the logical path, the resolved filesystem path, and whether the file was
   missing, unreadable, or had an unsupported form.
@@ -130,10 +131,12 @@ Runtime failure is reserved for conditions that cannot be known statically:
 
 - a location with no route renders the app’s not-found state;
 - not-found results from a guard follow the router’s redirect/deny policy;
-- failed storage or network work is a typed message handled by its owner;
+- failed storage or network work performed by application code is a typed message handled by its
+  owner;
 - the development server may present a reload overlay for a compile or hook failure, but a release
   build never contains a fallback state that pretends a missing page or asset is present.
 
-Optional capabilities may degrade with a visible warning when the platform reports they are
-unavailable at runtime, such as denied permission for a clipboard operation. They do not silently
-switch the application to a different target or replace a missing control with a no-op.
+Platform features owned by the application (for example browser clipboard permissions) may degrade
+with a visible warning when unavailable at runtime, as handled by the application's own messages.
+Sundae itself does not silently switch the application to a different target or replace a missing
+control with a no-op.

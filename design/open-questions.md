@@ -42,10 +42,6 @@ Settled calls are indexed in [Decisions](decisions.md).
   the default view form (D60); derive helpers for repeated `FromRef`/`Extractor`/`LayoutOwner`
   projections and remaining lifetime-free projection ergonomics remain deferred until real apps show
   the shape.
-- **View glue under `default-features = false`.** Generated `App::view` currently names the facade
-  `Element` alias from `kit`, and the generated `HostedApp` implementation does the same; headless
-  apps with `shared` but without `kit` cannot use that generated method. Decide whether to gate the
-  view method behind a config/feature switch or always require the facade kit for UI-enabled apps.
 - **Cross-domain coordination helpers.** Handwritten app-root coordination is the v1 rule. A
   domain-event or composition helper is deferred until real applications show the repeated shape.
 - **Operation identity for shared requests.** Domains own their keys for in-flight and cached work.
@@ -78,21 +74,21 @@ Settled calls are indexed in [Decisions](decisions.md).
 
 ## Targets
 
-- **External target protocol evolution.** JSON-lines protocol v2 is implemented with handshake,
-  capability declarations, build/dev requests carrying raw target configuration, logs, artifacts,
-  structured errors, and `stop`/cleanup (D50). Reload streaming and further protocol version
-  evolution remain deferred.
+- **External target protocol evolution.** JSON-lines protocol v3 is implemented with handshake
+  (compile target and asset strategies only), build/dev requests carrying raw target configuration,
+  logs, artifacts, structured errors, and `stop`/cleanup (D50, D62). Reload streaming and further
+  protocol version evolution remain deferred.
 - **Project-linked target orchestration ergonomics.** The initial library API is `TargetRegistry` +
   `execute_with_registry` (D40); ergonomics for registering a linked target from an xtask or
   custom runner still follow real third-party use.
 - **Deployment.** `run` is local. Installers, remote deployment, and hosted-dev previews are not in
   scope until local delivery is solid.
 
-## Kit and platform
+## Application platform I/O
 
-- **Widget inventory.** The initial set (text roles, button, text input, image, container/card,
-  column/row/stack, scrollable) and the no-sealed-element boundary are implemented (D35); further
-  catalog additions and the exact kit-vs-raw-iced boundary still follow real application use.
-- **Theme API.** The immutable token value organization is settled (D35). Additional component
-  style override helpers and tuned light/dark palette values remain open to iteration.
-- **Capability list.** Coarse named capability traits (clock, HTTP, storage, clipboard) and real native/browser providers are implemented; the remaining question is how optional capabilities are surfaced at widget bounds.
+- **Cross-target I/O ergonomics.** Sundae ships no capability traits, providers, or widget kit (D61,
+  D62): applications use iced widgets directly and choose their own platform crates (`gloo`,
+  `web-sys`, `ureq`, `arboard`, and so on), wrapping them in `cfg`-selected functions or an
+  application-owned module when code is shared between native and web. Whether a documented pattern
+  or tiny example helper is warranted will follow real applications; no framework capability layer
+  is planned.
