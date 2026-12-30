@@ -1,0 +1,18 @@
+error[E0277]: `for<'a> fn(&'a mut home::Page, Message) {home::update}` is not a valid `update` function for a page or layout
+  --> tests/ui/fail/invalid_update_signature.rs:26:12
+   |
+24 | / sundae::routes! {
+25 | |     shared = Shared;
+26 | |     "/" => home::Page,
+   | |            ^^^^ the trait `UpdateHandler<'_, _, _>` is not implemented for fn item `for<'a> fn(&'a mut home::Page, Message) {home::update}`
+27 | | }
+   | |_- required by a bound introduced by this call
+   |
+   = note: `update` takes `(&mut State, Message, <extractors...>)` and returns `Cmd<Message>`; return `Cmd::none()` when there are no effects
+note: required by a bound in `call_update`
+  --> $WORKSPACE/crates/sundae-core/src/handlers.rs
+   |
+   | pub fn call_update<'a, C, F, Args>(
+...
+   |     F: UpdateHandler<'a, C, Args>,
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `call_update`

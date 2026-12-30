@@ -1,0 +1,261 @@
+# Routing
+
+Sundae uses module-based routing: one explicit Rust route table declares the complete set of
+locations, while pages and layouts live in ordinary modules. Routes are not discovered from files,
+attributes on page types, or a runtime registry.
+
+## The route table
+
+A single `routes!` invocation at the application root describes the tree:
+
+```rust
+// src/routes.rs
+routes! {
+    layout shell::Shell {
+        "/" => home::Page,
+
+        scope "/users" {
+            layout users::Layout {
+                "/" => users::Index,
+
+                scope "/{id}" params { id: UserId } {
+                    layout user_tabs::Layout {
+                        "/" => user_tabs::Overview,
+                        "/posts" => user_tabs::Posts,
+                    }
+
+                    // Under /users/{id}, but not wrapped by user_tabs::Layout.
+                    "/billing" => user_billing::Page,
+                }
+            }
+
+            // Under /users, but not wrapped by users::Layout.
+            "/about" => users::About,
+        }
+
+        layout auth::Layout {
+            "/login" => auth::Login,
+            "/register" => auth::Register,
+        }
+    }
+}
+```
+
+The table has three node kinds:
+
+- A **scope** adds a path prefix, typed captures, grouping, and inherited policy. It does not
+  create a runtime instance by itself.
+- A **layout** wraps every route in its block in a persistent runtime node with optional state,
+  chrome, and an outlet. It contributes no path of its own.
+- A **page entry** is always a leaf and is reached at the prefix contributed by its enclosing
+  scopes plus its own path segment.
+
+Structural rules:
+
+- A layout block is lexical. A route is wrapped by a layout when it is inside that block, and
+  excluded by placing it as a sibling outside the block. A scope may contain both layout blocks and
+  unwrapped pages.
+- Path scopes and layout blocks can nest in either order. A scope adds URL segments; a layout adds
+  ownership and chrome. The common “layout at a prefix” shape is a scope containing a layout, which
+  is two nodes in the route tree.
+- A table without a root layout is valid; the route tree then starts at its entries. A top-level
+  `layout` block is an ordinary layout node at the root, not a special form.
+- `"/"` is an index page at the current prefix. It can coexist with child scopes at the same prefix.
+- Only pages are navigable. A URL that matches a scope prefix but no page is not a route.
+- Attributes such as guards follow the node they apply to: `scope "/admin" [guard = ...] { ... }`,
+  `layout admin::Layout [guard = ...] { ... }`, or
+  `"/settings" [guard = ...] => user::Settings`. Exact attribute ordering is settled by the macro
+  syntax prototype; layout is never an attribute on a scope.
+
+An optional configuration header may precede the entries: `shared = Type;` supplies the app shared
+state and `domain field = module;` registers state domains for the generated runtime (D43). Without
+`shared`, `routes!` generates only topology and wrapper types.
+
+The first version permits one root table per application and one mount per page module. Reusable
+subtrees and spreads are deliberately absent: the route tree is also the layout and ownership tree,
+so a separately declared subtree would not know its ancestor layout types or the extractors the
+pages require. For application-sized route sets, explicit nesting is more valuable than spread
+composition. See [Decisions](decisions.md).
+
+## Paths and parameters
+
+Paths are composed from the root downward. A leading or trailing slash on a nested segment is
+normalized at the join, and the result is checked for duplicate separators and invalid empty
+segments.
+
+Path syntax is a restricted subset of matchit’s pattern language:
+
+- static segments are literal text;
+- `{name}` is a full-segment named capture;
+- `{*rest}` is a trailing catch-all and is allowed only in a page entry, never in a scope or
+  layout prefix;
+- matchit’s prefix/suffix captures (such as `/img-{id}.png`) and escaped brace forms are rejected by
+  Sundae’s path parser; the table only supports whole-segment captures and a final wildcard.
+
+Captures are declared and typed once where they are introduced:
+
+```rust
+scope "/users/{id}" params { id: UserId } {
+    layout user_tabs::Layout { ... }
+}
+```
+
+Semantics:
+
+- A capture introduced by a scope is available to the layout and every descendant page through
+  typed extraction. `id` is declared and typed once, not repeated on each child page.
+- A capture introduced directly on a page entry belongs to that page. Changing it remounts the
+  page. A capture introduced at a scope is identity-bearing for that scope and all descendants; a
+  change remounts the owning node and everything below it.
+- Capture names must be unique within a full path. Duplicate names in nested nodes are a compile
+  error rather than one silently shadowing the other.
+- Capture values are parsed into their declared types through serde before a page or layout is
+  initialized. A failed parse means no route matched, not a page constructed with a partially valid
+  parameter. Every named capture in the path must have a declared type; there are no implicit string
+  captures.
+- A wildcard `{*rest}` is typed as a validated `PathTail` newtype exposing its segments rather than a
+  raw string slice. It is allowed only as the final segment of a page entry and is identity-bearing
+  for that page: changing the tail remounts the page. It does not participate in a scope identity
+  because scopes cannot declare one.
+
+Pattern matching has deterministic precedence: static segment, then full-segment capture, then
+trailing wildcard. Overlapping static and capture entries are valid when those priority rules
+choose one. Entries with the same effective shape or with no deterministic precedence are rejected
+when the tree is expanded, not resolved by declaration order.
+
+Query strings and fragments are not part of route identity. They do not select a different page or
+remount a layout. The raw query and fragment are route context and are preserved on navigation
+unless the target explicitly supplies new ones. A typed `Query<T>` extractor is built from serde
+with a URL-form codec and returns a `Result`; a parse failure is ordinary page data, not a route
+miss. Query data belongs to the current location, not to app shared state.
+
+## Matching and validation
+
+Path handling is owned by `sundae-routing`, a small crate shared by `sundae-macros` and
+`sundae-core`. It owns joining, normalization, capture parsing, matchit pattern construction,
+probing, and `PathTail` validation, so compile-time checks and runtime matching cannot disagree
+about what a path means.
+
+The macro sees one complete root table and does all topology validation during expansion:
+
+- `routes!` assembles each leaf page’s full path and builds a throwaway `matchit::Router` from the
+  paths. Any insertion conflict becomes a `compile_error!` at the offending entry; the macro tracks
+  declared patterns so it can name the earlier conflicting route too.
+- Invalid path forms, duplicate captures, unsupported matchit syntax, and capture limits are rejected
+  before the probe. The macro also generates the route index and typed extraction glue from the same
+  table.
+
+Generated runtime code registers that same static table into one `matchit::Router<RouteId>` built
+once at application startup and calls its `at` method on the normalized path. There is no public
+runtime route registration API; the router is closed and populated only by generated code. matchit
+performs the actual path matching, while generated glue maps a match to the closed route value,
+deserializes typed captures, evaluates guards, and computes the layout chain.
+
+The router table cannot be precomputed inside the macro as static data: matchit’s `Router` is opaque
+and not const-constructible, which is why matchit is used as a compile-time validator and a runtime
+matcher rather than a code generator. Building the table once at startup is a small fixed cost and
+removes the need for a hand-written matcher.
+
+## Resolution and generated values
+
+The macro sees the complete tree and generates:
+
+- a closed route value for every page, as a nested enum tree matching the table’s namespaces;
+- generated constructors and `path()` for reverse routing, requiring every typed parameter;
+- matching from a normalized path to a route plus typed captures;
+- the ordered layout chain for each route;
+- instance keys for every layout and page, including which captures identify that instance;
+- extraction glue for shared projections, scoped layout handles, and route values.
+
+Application code constructs links from generated route values rather than formatting paths:
+
+```rust
+let route = Route::Users(UserRoute::Post { id });
+Cmd::navigate(route)
+```
+
+The exact enum and constructor spelling is illustrative; the contract is that constructing a link
+cannot omit a required parameter or produce a path that does not correspond to a mounted route.
+Reverse routing and runtime matching are generated from the same path patterns.
+
+Matching is performed from the generated table rather than by a user-supplied registry. A path that
+does not resolve to a leaf page produces the app’s not-found state. The root layout may wrap
+not-found output, but layout nodes that did not match a page are not instantiated.
+
+## History and the Driver
+
+Navigation state is owned by the router. Platform history is hidden behind a target-provided driver:
+
+```rust
+pub trait Driver {
+    fn current_path(&self) -> String;
+    fn push(&mut self, path: &str);
+    fn replace(&mut self, path: &str);
+    fn back(&mut self);
+    fn forward(&mut self);
+    fn subscribe(&self) -> Subscription<HistoryEvent>;
+}
+```
+
+- The **web driver** reads the browser location, calls `history.pushState` and `replaceState`, and
+  turns `popstate` into external history events.
+- The **native driver** keeps a path stack and cursor, with an optional deep-link source for the
+  initial entry. Back and forward move the cursor and emit the same event type.
+- The **test driver** is an in-memory implementation with explicit inspection.
+
+The driver answers only “where is the location?” and “change the recorded location.” It does not
+parse routes, construct page state, or decide whether navigation is allowed.
+
+A page or layout requests navigation through a typed `Nav` intent returned in a command:
+
+- `Push(route)` adds a history entry;
+- `Replace(route)` replaces the current entry;
+- `Back` and `Forward` ask the driver to move and wait for the resulting history event;
+- `None` does nothing.
+
+Commands carry at most one navigation intent. Across a synchronous ancestor-message drain, at most
+one intent may be produced; a second distinct intent is a programming error handled as described in
+[Runtime](runtime.md). The router resolves the target location, evaluates guards with current state,
+and only then updates the driver and the active tree. Browser-initiated history changes and link
+activations enter through the same resolution path. A redirect is a replace, so it does not leave
+the denied location in the back stack.
+
+## Instance lifetime and stale results
+
+The router keeps the active chain as instances keyed by route-tree node and identity-bearing
+parameters:
+
+```text
+[shell layout] → [user_tabs layout id=42] → [Posts page]
+```
+
+On a transition it compares the target chain with the current one:
+
+- a common prefix of nodes with equal keys stays mounted;
+- the first differing node and everything below it are unmounted;
+- the new suffix is initialized from the top down;
+- a page with the same key and only a changed query string stays mounted;
+- changing an identity-bearing parameter remounts the node that introduced it and all descendants.
+
+Every page and layout instance has an identity for the duration of its mount. Messages, task
+results, and subscriptions carry or are checked against that identity. When an instance is replaced,
+results addressed to the old instance are discarded. This is the navigation-epoch guarantee: an
+async load started for user 1 cannot write into the page now showing user 2, even though both use
+the same Rust page type.
+
+State that must deliberately survive a remount or navigation is not stored in the page. It is lifted
+to a still-mounted layout or app shared state, where its owner decides when it is cleared. See
+[State](state.md) and [Layouts](layouts.md).
+
+## Guards and not-found
+
+A guard is a synchronous policy check attached to a scope, layout, or page entry. It receives
+read-only extractors for shared state, mounted ancestor layout handles, and matched route values,
+and returns `Allow`, `Redirect(Route)`, or `NotFound`. Guards run after synchronous state updates
+and before the target subtree is mounted or unmounted. There is no in-place deny outcome; a
+rendered denial is state owned by a layout or page. The guard contract and loops are described in
+[Layouts](layouts.md).
+
+Not-found is an app-level state, not a page under the route tree. Redirect chains are resolved before
+committing history. A redirect loop is bounded and becomes a development diagnostic rather than an
+infinite loop.

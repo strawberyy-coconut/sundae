@@ -1,0 +1,17 @@
+[package]
+name = "sundae-core"
+description = "Logical application model for Sundae: route trees, instances, commands, and state ownership"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+futures.workspace = true
+iced-futures.workspace = true
+iced-runtime.workspace = true
+serde.workspace = true
+serde_urlencoded.workspace = true
+sundae-routing.workspace = true
+
+[lints]
+workspace = true

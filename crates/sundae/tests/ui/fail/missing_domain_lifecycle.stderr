@@ -1,0 +1,10 @@
+error[E0425]: cannot find value `subscriptions` in module `counter`
+  --> tests/ui/fail/missing_domain_lifecycle.rs:42:22
+   |
+42 |     domain counter = counter;
+   |                      ^^^^^^^ not found in `counter`
+   |
+help: consider importing this function
+   |
+ 1 + use crate::home::subscriptions;
+   |

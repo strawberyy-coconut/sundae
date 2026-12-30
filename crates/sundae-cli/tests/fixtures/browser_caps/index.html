@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Browser Capabilities</title></head>
+<body>
+<button id="run">run capabilities</button>
+<pre id="result">pending</pre>
+<script type="module">
+import init, { ping, run_capability_test } from './browser_caps.js';
+const ready = init().then(() => { window.__ping = ping(); });
+window.__ready = ready;
+document.getElementById('run').addEventListener('click', async () => {
+  try {
+    await ready;
+    const httpUrl = new URL('/capability.json', window.location.href).href;
+    const result = await run_capability_test(httpUrl);
+    document.getElementById('result').textContent = result;
+    window.__capResult = result;
+  } catch (error) {
+    const failure = JSON.stringify({ error: String(error) });
+    document.getElementById('result').textContent = failure;
+    window.__capResult = failure;
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[package]
+name = "sundae-routing"
+description = "Path rules, capture parsing, and matchit validation shared by Sundae's macro and runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+matchit.workspace = true
+
+[lints]
+workspace = true

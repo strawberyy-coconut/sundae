@@ -1,0 +1,27 @@
+[package]
+name = "sundae-web-target"
+description = "Web delivery target for Sundae: wasm build, static assembly, and dev server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+sundae-core.workspace = true
+sundae-target.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+sundae-build.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# fira-sans bundles a web fallback font: wasm has no system fonts to discover.
+iced = { version = "=0.14.0", default-features = false, features = ["wgpu-bare", "webgl", "web-colors", "fira-sans"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["Clipboard", "Navigator", "Performance", "Request", "RequestInit", "RequestMode", "Response", "Storage", "Window"] }
+
+[lints]
+workspace = true

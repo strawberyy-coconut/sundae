@@ -1,0 +1,24 @@
+[package]
+name = "sundae-cli"
+description = "The sundae command line: new, build, and dev over Sundae delivery targets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "sundae"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+sundae-build.workspace = true
+sundae-core.workspace = true
+sundae-vanilla-target.workspace = true
+sundae-target.workspace = true
+sundae-web-target.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+
+[lints]
+workspace = true

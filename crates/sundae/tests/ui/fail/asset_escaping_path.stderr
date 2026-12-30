@@ -1,0 +1,5 @@
+error: asset path `/../secret.png` must not contain empty, `.` or `..` segments
+ --> tests/ui/fail/asset_escaping_path.rs:2:28
+  |
+2 |     let _ = sundae::asset!("/../secret.png");
+  |                            ^^^^^^^^^^^^^^^^

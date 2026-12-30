@@ -1,0 +1,16 @@
+error[E0277]: `()` is not a valid `view` output for a page or layout
+  --> tests/ui/fail/invalid_view_signature.rs:24:1
+   |
+24 | / sundae::routes! {
+25 | |     shared = Shared;
+26 | |     "/" => home::Page,
+27 | | }
+   | |_^ the trait `ViewOutput<'_, _>` is not implemented for `()`
+   |
+   = note: `view` must return `sundae::Element<'_, Message>`; build it from kit widgets and finish with `.into()`
+help: the trait `ViewOutput<'a, Message>` is implemented for `iced_core::element::Element<'a, Message, iced_core::theme::Theme, ()>`
+  --> src/lib.rs
+   |
+   | impl<'a, Message> ViewOutput<'a, Message> for sundae_kit::Element<'a, Message> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the macro `sundae::routes` (in Nightly builds, run with -Z macro-backtrace for more info)

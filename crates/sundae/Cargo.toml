@@ -1,0 +1,25 @@
+[package]
+name = "sundae"
+description = "Sundae: a metaframework for iced with typed routes, layouts, state, assets, and targets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sundae-core.workspace = true
+sundae-kit = { workspace = true, optional = true }
+sundae-macros.workspace = true
+sundae-routing.workspace = true
+
+[features]
+default = ["kit"]
+kit = ["dep:sundae-kit"]
+
+[dev-dependencies]
+futures.workspace = true
+iced-runtime.workspace = true
+serde.workspace = true
+trybuild.workspace = true
+
+[lints]
+workspace = true

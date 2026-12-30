@@ -1,0 +1,5 @@
+error: unknown route attribute `layout`; only `guard = path` is supported
+ --> tests/ui/fail/unknown_attribute.rs:4:10
+  |
+4 |     "/" [layout = foo::Foo] => home::Page,
+  |          ^^^^^^

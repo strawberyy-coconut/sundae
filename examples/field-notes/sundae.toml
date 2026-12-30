@@ -1,0 +1,9 @@
+[app]
+assets = "assets"
+
+[target.vanilla]
+window_title = "Field Notes"
+
+[target.web]
+title = "Field Notes"
+public_path = "/"

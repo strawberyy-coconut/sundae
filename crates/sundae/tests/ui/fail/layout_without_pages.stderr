@@ -1,0 +1,5 @@
+error: layout block contains no pages
+ --> tests/ui/fail/layout_without_pages.rs:5:5
+  |
+5 |     layout admin::Layout {
+  |     ^^^^^^

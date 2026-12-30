@@ -1,0 +1,5 @@
+error: a catch-all is not allowed on a scope prefix
+ --> tests/ui/fail/catch_all_in_scope.rs:4:11
+  |
+4 |     scope "/files/{*rest}" {
+  |           ^^^^^^^^^^^^^^^^

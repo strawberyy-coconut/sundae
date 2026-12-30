@@ -1,0 +1,5 @@
+error: domain field `session` is declared more than once
+ --> tests/ui/fail/duplicate_domain_field.rs:6:12
+  |
+6 |     domain session = other_session;
+  |            ^^^^^^^

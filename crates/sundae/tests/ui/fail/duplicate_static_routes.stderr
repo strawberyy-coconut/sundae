@@ -1,0 +1,5 @@
+error: route `/about` conflicts with earlier route `/about`
+ --> tests/ui/fail/duplicate_static_routes.rs:5:5
+  |
+5 |     "/about" => pages::AboutAgain,
+  |     ^^^^^^^^

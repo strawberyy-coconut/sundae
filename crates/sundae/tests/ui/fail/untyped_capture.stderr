@@ -1,0 +1,5 @@
+error: capture `id` in `/users/{id}` must be typed in `params { id: Type }`
+ --> tests/ui/fail/untyped_capture.rs:4:11
+  |
+4 |     scope "/users/{id}" {
+  |           ^^^^^^^^^^^^^

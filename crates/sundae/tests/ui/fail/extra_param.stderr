@@ -1,0 +1,5 @@
+error: parameter `id` is not a capture in `/users`
+ --> tests/ui/fail/extra_param.rs:4:29
+  |
+4 |     scope "/users" params { id: u32 } {
+  |                             ^^

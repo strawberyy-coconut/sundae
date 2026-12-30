@@ -1,0 +1,5 @@
+error: page type `home::Page` is already mounted; the first version permits one mount per page type
+ --> tests/ui/fail/duplicate_page_type.rs:5:13
+  |
+5 |     "/b" => home::Page,
+  |             ^^^^

@@ -1,0 +1,5 @@
+error: scope `/empty` contains no pages
+ --> tests/ui/fail/scope_without_pages.rs:4:5
+  |
+4 |     scope "/empty" {
+  |     ^^^^^

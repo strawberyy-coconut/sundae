@@ -1,0 +1,209 @@
+# Runtime
+
+Sundae does not implement an event loop. It uses iced's runtime for tasks, subscriptions, windowing
+on native, and the browser driver on web. Sundae adds the composition layer above an owner's update
+and view: commands that address ancestors, navigation intents, and deterministic effect ordering.
+
+## Generated app runtime
+
+When the route table includes app state configuration, `routes!` generates the headless runtime
+glue in addition to the route values and message wrappers:
+
+```rust
+routes! {
+    shared = crate::state::Shared;
+    domain session = crate::domains::session;
+
+    layout shell::Shell {
+        "/" => home::Page,
+        "/users/{id}" params { id: UserId } => user::Page,
+    }
+}
+```
+
+- `shared = Type;` names the concrete app shared type constructed by the caller.
+- `domain field = module;` registers a module exposing `State`, `Message`, and
+  `update(&mut State, Message) -> Cmd<Message>`; `Shared` has a field named `field` of that state.
+- Page modules expose `Page`, `Message`, `init`, `update`, `view`, and `subscriptions`.
+- Layout modules expose `Layout`, `Message`, `init`, `update`, `view`, and `subscriptions`, and
+  implement `LayoutOwner` for their read-only descendant view and message type.
+- Domain modules expose `State`, `Message`, `update`, and `subscriptions`.
+
+The module contract is intentional and checked at compile time. The `routes!` macro resolves
+lifecycle functions as sibling items of the page/layout/domain module named in the table (`overview::Page` implies `overview::init`, `overview::update`, `overview::view`, etc.) so each owner can declare its own extractor parameters. Missing items are normal Rust errors whose spans point at the module referenced in the route/domain declaration, wrong handler signatures use `#[diagnostic::on_unimplemented]` notes describing the expected shape, wrong view outputs report the non-element type in domain terms, and a layout without `LayoutOwner` names the missing trait and the layout type. The UI compile-fail suite covers these cases.
+
+Expansion generates `AppUpstream` (all layout and domain messages implementing `UpstreamTarget`,
+with innermost layouts ordered before shared domains), `SharedMessage` (one variant per declared
+domain), `AppMessage` (root UI wrappers plus instance-addressed page/layout task results and shared
+domain messages), and an `App` with:
+
+- `App::new(shared)` and `App::visit(target)` for route matching, guard resolution, and mounting;
+- `App::update(message)` for one complete runtime turn (dispatch, upstream waves, navigation
+  resolution, task/subscription collection) with init tasks attached to the returned effects;
+- `App::location()`, `pending_history_action()`, `take_history_action()`, `flush_history(driver)`,
+  `update_with_driver(driver, message)`, `handle_history_event(event)`, and `navigate(driver, target)`
+  for Driver integration;
+- `App::take_pending_tasks()` for tasks produced while mounting during a direct `visit`;
+- `App::view()` for the active page and layout chain as a message-mapped `Element` (generic layout
+  views receive the mapped outlet as their final parameter and lift their own message through
+  `From`; page/layout extractors resolve against `App` as the view context so rendered elements can
+  borrow shared and route data for the render lifetime);
+- `RuntimeApp::subscriptions` batches active page and layout subscriptions (addressed with their
+  live instance ids) plus persistent domain subscriptions, lifting all messages into `AppMessage`;
+- Page and layout `init` command tasks, upstream messages, and navigation intents are all processed;
+  init navigation re-runs guards and can mount new owners, with history actions reported to the
+  driver;
+- `App::route()`, `page_id()`, `layout_ids()`, `guard_loop()`, and generated `page_*`/`layout_*`
+  accessors named after the route variant in snake case;
+- `HostedApp` for the default-shared app: target crates call `A::create(capabilities)`, `visit`,
+  `update_with_effects`, `flush_history`, `handle_history_event`, `take_pending_tasks`,
+  `subscriptions`, and `view` without each app copying a platform host loop.
+
+The generated app implements `HostedApp` with `type View<'a> = sundae::Element<'a, AppMessage>`.
+Platform hosts live in the target crates: `sundae_vanilla_target::run_app::<App>()` and
+`sundae_web_target::run_app::<App>()` own the iced application callbacks, history driver, capability
+construction, not-found fallback, and (native) `--headless`/`SUNDAE_HEADLESS` mode. The browser host
+also wraps app messages so it can poll history and lifts generated subscriptions into the same
+message type. A generated application's `src/main.rs` only names `routes::App` and calls the target's
+`run_app`.
+
+`RuntimeApp::resolve_navigation` reports a [`HistoryAction`] through `TurnEffects`: command pushes and
+replacements apply after guards allow, guard redirects become replacements, and `Back`/`Forward`
+ask the driver to move without remounting until the resulting history event is delivered through
+`App::visit`/`handle_history_event`. `App::navigate` resolves a link target through guards before
+pushing the final location (or replacing on redirect).
+
+Guard functions resolve to the generated `Guard` alias. A guard `NotFound` clears the mounted tree
+to the app not-found state; a redirect loop records the attempted route chain in `guard_loop()`.
+Each page and layout `init`/`update` call receives a private extractor context exposing the shared
+type, matched captures, query, route metadata, wildcard tail, and mounted ancestor layouts for
+`Scope` handles. Upstream messages drain in the fixed wave order, and task results addressed to an
+unmounted page or layout instance are discarded.
+
+## One update shape
+
+Every state owner — a domain, a layout, or a page — follows the same shape: its own state, a typed
+message, read-only extractor parameters, and a returned command.
+
+```rust
+pub fn update(
+    state: &mut State,
+    message: Message,
+    session: session::View<'_>,
+    scope: Scope<'_, SomeLayout>,
+) -> Cmd<Message>
+```
+
+The names and extractor list are illustrative. An owner declares only the inputs it needs as
+extractor parameters: borrowed projections from app shared state, typed ancestor layout handles,
+and typed route or query values. Extraction is synchronous and read-only. It never yields mutable
+access to another owner's state or an owned handle that could outlive the call.
+
+`init` has the same shape and returns the initial state plus a command. `view` is a pure projection
+of state and read-only extractor inputs into an element. View code does not navigate, start tasks,
+or mutate shared state. Layout and page views may additionally receive route information and an
+outlet as described in [Layouts](layouts.md) and [Pages](pages.md).
+
+## What a command contains
+
+A command is a value describing work to perform after the update returns:
+
+```rust
+pub struct Cmd<M> {
+    tasks: Task<M>,                 // results delivered back to this owner
+    upstream: Vec<Upstream>,        // messages for ancestor owners
+    navigation: Option<Nav>,        // at most one navigation intent
+}
+```
+
+The exact API is illustrative, but the three channels are distinct:
+
+- **Own tasks** deliver their result as a message to the owner that created them. A page task
+  produces page messages; a layout task produces layout messages; a shared task produces domain
+  messages.
+- **Ancestor messages** are state changes requested from an owner above the caller: a page may send
+  a message to its parent layout or to an app domain. A `Scope` extractor’s typed `send` operation
+  or `Cmd::send` builds the upstream message; the generated glue knows the target statically and
+  never performs a runtime lookup. An ancestor message is not a direct call into another reducer
+  from the page’s update.
+- **Navigation** asks the router to push, replace, go back, or navigate to a typed route. A command
+  carries at most one intent. `Cmd::try_batch` returns a typed conflict error if combined commands
+  disagree; `Cmd::batch` panics in debug builds with the call site and keeps the first intent in
+  resolution order in release builds.
+
+All channels are values. A task runs only after the synchronous state transition has completed.
+
+## Ordering
+
+For one root update, the order is fixed:
+
+1. Dispatch the incoming message to its owner and run that owner’s `update`.
+2. Drain messages emitted to ancestor owners in synchronous waves. Within a wave, messages are
+   applied FIFO, with targets ordered innermost first and the app shared owner last; messages emitted
+   by an ancestor during the drain are queued for the next wave. Applying an ancestor message never
+   runs async work inline. The drain has a cap of 64 waves; exceeding it is a programming error that
+   names the owner chain.
+3. Resolve the resulting navigation intent. Guards see the state produced by steps 1 and 2.
+   Navigation resolves once, after the entire drain. Every navigation intent produced during the
+   drain is collected: a second intent is a programming error with the emitting owners named; debug
+   builds panic and release builds keep the first intent in resolution order.
+4. Start the collected tasks and subscriptions.
+
+Tasks and subscriptions deliver results as later messages. This ordering makes “update session,
+then navigate to the login page” predictable: a login guard observes the new session. It also means
+a page never sees stale shared state after its own emitted change; the rerender after the update
+uses the updated state.
+
+## Effects and capabilities
+
+Effectful operations are represented by tasks constructed with capabilities from the environment:
+
+- HTTP requests, storage reads and writes, timers, clipboard access, and platform dialogs;
+- subscriptions to clocks, input sources, sockets, or browser events;
+- navigation intents.
+
+The environment is injected by the target and supplied to code that constructs effects. Tests
+substitute memory or fake implementations. It is not ambient state and is not stored inside state
+domains.
+
+A subscription belongs to its owner. Page and layout subscriptions are created and re-evaluated as
+that instance updates, and disappear when the instance unmounts. App-domain subscriptions last as
+long as the application. This is the effect-side counterpart of state ownership.
+
+## Message types are closed
+
+The route table generates typed message wrappers for the layout tree. A layout node’s runtime message
+is effectively:
+
+```rust
+enum NodeMessage {
+    Layout(layout::Message),
+    Outlet(ChildOutletMessage),
+}
+```
+
+Child messages pass through the generated wrapper directly to the child; a layout does not intercept
+or rewrite them. Messages addressed to an ancestor from a descendant command are lifted by the same
+generated routing. Extractor parameters are resolved from the same static tree; there is no runtime
+type map or service lookup.
+
+No message is stored as `Box<dyn Any>`, discovered by type ID, or broadcast through a global bus.
+Every route from a message to a reducer is known at compile time.
+
+## Why not signals or local reactive stores?
+
+Rust already gives strong tools for the problem signals solve elsewhere: enums with exhaustive
+matching, ownership, and `&mut` access to one model. Fine-grained reactivity in Rust adds runtime
+dependency tracking, arena indirection, and closures that capture state, while making lifetimes and
+sendability harder to reason about.
+
+Sundae keeps the coarse-grained Elm update as the source of truth. Iced already handles widget-local
+ephemeral state and efficient subtree reconciliation. Performance work belongs in stable widget
+identity and memoized views, not in adding a second state graph.
+
+## Testing
+
+Updates are ordinary functions over values. A domain or page can be tested by constructing the
+extractor values it asks for, calling `update`, and inspecting the returned command. The app can be
+driven message by message with a memory history driver and fake capabilities. No global runtime is
+required, and tests can run in parallel without sharing state.

@@ -1,0 +1,5 @@
+error: route `/files/{*rest}` conflicts with earlier route `/files/{name}`
+ --> tests/ui/fail/ambiguous_capture_and_catch_all.rs:6:9
+  |
+6 |         "/{*rest}" => files::CatchAll,
+  |         ^^^^^^^^^^
