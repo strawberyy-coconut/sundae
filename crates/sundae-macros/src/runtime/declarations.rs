@@ -129,30 +129,15 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         let variant = &layout.variant;
         let layout_ty = &layout.layout_ty;
         let owner_name = &layout.owner_name;
-        let body = quote! {
-            for __layout in self.__layouts().iter() {
-                if let __AnyLayout::#variant(__inner) = __layout {
-                    return __inner;
-                }
-            }
-            panic!("layout `{}` is not mounted in this context", #owner_name);
-        };
         quote! {
-            impl #facade::HasLayout<#layout_ty> for #facade::__private::AppContext<'_, __SundaeAppSpec> {
-                fn layout(&self) -> &#layout_ty {
-                    #body
-                }
-            }
+            impl #facade::__private::LayoutLookup<__SundaeAppSpec> for #layout_ty {
+                const OWNER_NAME: &'static str = #owner_name;
 
-            impl #facade::HasLayout<#layout_ty> for #facade::__private::Runtime<__SundaeAppSpec> {
-                fn layout(&self) -> &#layout_ty {
-                    #body
-                }
-            }
-
-            impl #facade::HasLayout<#layout_ty> for App {
-                fn layout(&self) -> &#layout_ty {
-                    #body
+                fn lookup(__layouts: &[__AnyLayout]) -> ::core::option::Option<&Self> {
+                    __layouts.iter().find_map(|__layout| match __layout {
+                        __AnyLayout::#variant(__inner) => ::core::option::Option::Some(__inner),
+                        _ => ::core::option::Option::None,
+                    })
                 }
             }
         }

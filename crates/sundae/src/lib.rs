@@ -74,8 +74,8 @@ impl<'view, Message> ViewOutput<Message> for Element<'view, Message> {
 pub mod __private {
     pub use sundae_core::{
         AppContext, AppHandle, AppMessageParts, AppRoute, AppSpec, Capture, DomainContext,
-        InstanceKey, NodeId, RootDispatch, RouteChain, RouteTable, Runtime, UpstreamParts,
-        parse_capture,
+        InstanceKey, LayoutLookup, NodeId, RootDispatch, RouteChain, RouteTable, Runtime,
+        UpstreamParts, parse_capture,
     };
     pub use sundae_routing::{MatchError, PathTail, Pattern, Router};
 }

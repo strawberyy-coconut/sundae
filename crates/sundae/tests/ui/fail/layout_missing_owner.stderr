@@ -1,13 +1,8 @@
 error[E0277]: `shell::Shell` cannot be used as a layout in `routes!` because it does not implement `LayoutOwner`
-  --> tests/ui/fail/layout_missing_owner.rs:49:1
+  --> tests/ui/fail/layout_missing_owner.rs:51:12
    |
-49 | / sundae::routes! {
-50 | |     shared = Shared;
-51 | |     layout shell::Shell {
-52 | |         "/" => home::Page,
-53 | |     }
-54 | | }
-   | |_^ unsatisfied trait bound
+51 |     layout shell::Shell {
+   |            ^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `LayoutOwner` is not implemented for `shell::Shell`
   --> tests/ui/fail/layout_missing_owner.rs:7:5
@@ -15,9 +10,8 @@ help: the trait `LayoutOwner` is not implemented for `shell::Shell`
  7 |     pub struct Shell;
    |     ^^^^^^^^^^^^^^^^
    = note: implement `LayoutOwner` for the layout type with `type Message = ...;`, `type View<'a> = ...;`, and `fn view(state: &Self) -> Self::View<'_>`
-note: required by a bound in `HasLayout`
-  --> $WORKSPACE/crates/sundae-core/src/extract.rs
+note: required by a bound in `sundae::LayoutLookup`
+  --> $WORKSPACE/crates/sundae-core/src/app.rs
    |
-   | pub trait HasLayout<L: LayoutOwner> {
-   |                        ^^^^^^^^^^^ required by this bound in `HasLayout`
-   = note: this error originates in the macro `sundae::routes` (in Nightly builds, run with -Z macro-backtrace for more info)
+   | pub trait LayoutLookup<S: AppSpec>: LayoutOwner + Sized {
+   |                                     ^^^^^^^^^^^ required by this bound in `LayoutLookup`

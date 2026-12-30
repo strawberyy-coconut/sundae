@@ -18,8 +18,8 @@ use crate::runtime::{
     drain_upstream_waves, run_turn,
 };
 use crate::{
-    Cmd, Driver, Guard, GuardResolution, HistoryAction, HistoryEvent, InstanceId,
-    InstanceIdAllocator, InstanceSet, Nav, NavAccumulator, OwnerMessage, RouteChain,
+    Cmd, Driver, Guard, GuardResolution, HasLayout, HistoryAction, HistoryEvent, InstanceId,
+    InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, NavAccumulator, OwnerMessage, RouteChain,
     UpstreamTarget, plan_transition, resolve_guards,
 };
 
@@ -116,6 +116,51 @@ impl<'a, S: AppSpec> AppContext<'a, S> {
     #[doc(hidden)]
     pub fn __layouts(&self) -> &'a [S::LayoutState] {
         self.layouts
+    }
+}
+
+/// Per-layout lookup used by the core `HasLayout` blanket implementations.
+///
+/// The route macro implements this once per layout type; `AppContext`,
+/// `Runtime`, and generated app handles then resolve `Scope<L>` extracts
+/// through the same generated match.
+#[doc(hidden)]
+pub trait LayoutLookup<S: AppSpec>: LayoutOwner + Sized {
+    /// Human-readable layout name for diagnostics.
+    const OWNER_NAME: &'static str;
+
+    /// Find this layout in the mounted layout chain.
+    fn lookup(states: &[S::LayoutState]) -> Option<&Self>;
+}
+
+impl<S: AppSpec, L> HasLayout<L> for AppContext<'_, S>
+where
+    L: LayoutLookup<S>,
+{
+    fn layout(&self) -> &L {
+        L::lookup(self.layouts)
+            .unwrap_or_else(|| panic!("layout `{}` is not mounted in this context", L::OWNER_NAME))
+    }
+}
+
+impl<S: AppSpec, L> HasLayout<L> for Runtime<S>
+where
+    L: LayoutLookup<S>,
+{
+    fn layout(&self) -> &L {
+        L::lookup(&self.layouts)
+            .unwrap_or_else(|| panic!("layout `{}` is not mounted in this context", L::OWNER_NAME))
+    }
+}
+
+impl<T, L> HasLayout<L> for T
+where
+    T: AppHandle,
+    L: LayoutLookup<T::Spec>,
+{
+    fn layout(&self) -> &L {
+        L::lookup(&self.__layouts())
+            .unwrap_or_else(|| panic!("layout `{}` is not mounted in this context", L::OWNER_NAME))
     }
 }
 
