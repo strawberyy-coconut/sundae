@@ -151,8 +151,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote! {
             SharedMessage::#variant(message) => {
                 let __state: &mut #state_ty = &mut shared.#field;
-                let __ctx = #facade::__private::DomainContext;
-                let __cmd = #facade::call_update(#update_fn, __state, message, &__ctx);
+                let __cmd = #update_fn(__state, message);
                 (#owner, __cmd.map_message(|__m| AppMessage::Domain(SharedMessage::#variant(__m))))
             }
         }
@@ -232,12 +231,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         let variant = &domain.variant;
         quote! {
             {
-                let __ctx = #facade::__private::DomainContext;
-                let __subscription = #facade::call_subscriptions(
-                    #subscriptions_fn,
-                    &shared.#field,
-                    &__ctx,
-                );
+                let __subscription = #subscriptions_fn(&shared.#field);
                 __subscriptions.push(
                     __subscription.map(|__message| {
                         AppMessage::Domain(SharedMessage::#variant(__message))

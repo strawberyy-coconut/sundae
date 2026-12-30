@@ -201,10 +201,6 @@ impl<S: AppSpec> HasRouteInfo for AppContext<'_, S> {
     }
 }
 
-/// Context passed to shared-domain lifecycle functions.
-#[doc(hidden)]
-pub struct DomainContext;
-
 /// The app-specific adapter generated for one route table.
 pub trait AppSpec: Sized + 'static {
     /// Application-composed shared state.
