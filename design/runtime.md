@@ -41,11 +41,12 @@ their owners.
 
 The runtime state machine itself lives in `sundae-core` as a generic `Runtime<S: AppSpec>`, so it is
 compiled once rather than duplicated in every expansion. The generated `App` is a thin wrapper over
-that runtime and provides:
+that runtime with its route accessors; core blanket implementations supply its `RuntimeApp`,
+`HostedApp`, extractor, and layout-lookup traits through an `AppHandle` marker. It provides:
 
 - `App::new(shared)` and `App::visit(target)` for route matching, guard resolution, and mounting;
 - `App::update(message)` for one complete runtime turn (dispatch, upstream waves, navigation
-  resolution, task/subscription collection) with init tasks attached to the returned effects;
+  resolution, init-command settlement, then task/subscription collection);
 - `App::location()`, `pending_history_action()`, `take_history_action()`, `flush_history(driver)`,
   `update_with_driver(driver, message)`, `handle_history_event(event)`, and `navigate(driver, target)`
   for Driver integration;
@@ -57,9 +58,9 @@ that runtime and provides:
   view deliberately borrows shared or route data for the render lifetime);
 - `RuntimeApp::subscriptions` batches active page and layout subscriptions (addressed with their
   live instance ids) plus persistent domain subscriptions, lifting all messages into `AppMessage`;
-- Page and layout `init` command tasks, upstream messages, and navigation intents are all processed;
-  init navigation re-runs guards and can mount new owners, with history actions reported to the
-  driver;
+- Page and layout `init` command tasks, upstream messages, and navigation intents are all processed
+  through the same turn engine as updates; init navigation re-runs guards and can mount new owners,
+  with history actions reported to the driver and subscriptions collected after the chain settles;
 - `App::route()`, `page_id()`, `layout_ids()`, `guard_loop()`, and generated `page_*`/`layout_*`
   accessors named after the route variant in snake case;
 - `HostedApp` for the default-shared app: target crates call `A::create()`, `visit`,
@@ -154,7 +155,9 @@ For one root update, the order is fixed:
    Navigation resolves once, after the entire drain. Every navigation intent produced during the
    drain is collected: a second intent is a programming error with the emitting owners named; debug
    builds panic and release builds keep the first intent in resolution order.
-4. Start the collected tasks and subscriptions.
+4. Settle any commands produced by owners initialized while mounting, resolving navigation they
+   request until no init commands remain.
+5. Start the collected tasks and subscriptions.
 
 Tasks and subscriptions deliver results as later messages. This ordering makes “update session,
 then navigate to the login page” predictable: a login guard observes the new session. It also means

@@ -245,7 +245,9 @@ impl<M: OwnerMessage> TurnEffects<M> {
 ///    last, 64-wave cap);
 /// 3. resolve the single navigation intent once, after the drain, so guards
 ///    observe updated state;
-/// 4. collect subscriptions and return tasks plus subscriptions to the target.
+/// 4. settle any commands produced by owners initialized while mounting,
+///    resolving navigation they request until no init commands remain;
+/// 5. collect subscriptions and return tasks plus subscriptions to the target.
 ///
 /// Task results are not awaited here. They arrive later as new root messages,
 /// which the target delivers to another call to `run_turn`.
