@@ -1,6 +1,7 @@
 //! `/about` — static page.
 
-use sundae::{Cmd, Subscription, Theme, View, button, card, column, text};
+use sundae::widget::{button, column, container, text};
+use sundae::{Cmd, Subscription, View};
 
 use crate::routes::Route;
 
@@ -27,14 +28,12 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
 }
 
 pub fn view(_page: &Page) -> View<Message> {
-    let theme = Theme::light();
     let about: View<Message> = text(
-        &theme,
         "Field Notes exercises Sundae's route tree, a shared domain, layout navigation, typed path captures, capabilities, and owner-scoped tasks.",
     )
     .into();
-    let back: View<Message> = button(&theme, text(&theme, "Back to overview"))
+    let back: View<Message> = button(text("Back to overview"))
         .on_press(Message::BackToOverview)
         .into();
-    card(&theme, column([about, back]).spacing(theme.spacing.sm)).into()
+    container(column([about, back]).spacing(8)).padding(16).into()
 }

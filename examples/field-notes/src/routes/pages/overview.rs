@@ -1,6 +1,7 @@
 //! `/` — overview page.
 
-use sundae::{Capabilities, Cmd, Subscription, Theme, View, button, card, column, text};
+use sundae::widget::{button, column, container, row, text};
+use sundae::{Capabilities, Cmd, Subscription, View};
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
@@ -41,47 +42,39 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
 }
 
 pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
-    let theme = Theme::light();
     let intro: View<Message> = text(
-        &theme,
         "A tiny notebook shared by the native and web hosts. Notes persist through the target's storage capability.",
     )
     .into();
-    let clock: View<Message> = text(
-        &theme,
-        format!(
-            "This page mounted at {} ms on the target clock.",
-            page.mounted_at_millis
-        ),
-    )
+    let clock: View<Message> = text(format!(
+        "This page mounted at {} ms on the target clock.",
+        page.mounted_at_millis
+    ))
     .into();
-    let state: View<Message> = text(
-        &theme,
-        if notebook.loaded() {
-            format!(
-                "Notebook loaded: {} notes, {} pinned.",
-                notebook.total(),
-                notebook.pinned()
-            )
-        } else {
-            "Loading stored notes…".to_owned()
-        },
-    )
+    let state: View<Message> = text(if notebook.loaded() {
+        format!(
+            "Notebook loaded: {} notes, {} pinned.",
+            notebook.total(),
+            notebook.pinned()
+        )
+    } else {
+        "Loading stored notes…".to_owned()
+    })
     .into();
 
     let mut children = vec![intro, clock, state];
     if let Some(notice) = notebook.notice() {
-        let notice: View<Message> = text(&theme, notice.to_owned()).into();
+        let notice: View<Message> = text(notice.to_owned()).into();
         children.push(notice);
     }
 
-    let open: View<Message> = button(&theme, text(&theme, "Open the notebook"))
+    let open: View<Message> = button(text("Open the notebook"))
         .on_press(Message::OpenLibrary)
         .into();
-    let add: View<Message> = button(&theme, text(&theme, "Add a starter note"))
+    let add: View<Message> = button(text("Add a starter note"))
         .on_press(Message::AddStarterNote)
         .into();
-    children.push(sundae::row([open, add]).spacing(theme.spacing.sm).into());
+    children.push(row([open, add]).spacing(8).into());
 
-    card(&theme, column(children).spacing(theme.spacing.sm)).into()
+    container(column(children).spacing(8)).padding(16).into()
 }

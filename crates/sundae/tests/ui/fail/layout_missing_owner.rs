@@ -39,7 +39,7 @@ pub mod home {
         sundae::Cmd::none()
     }
     pub fn view<'a>(_state: &'a Page) -> sundae::Element<'a, Message> {
-        sundae::text(&sundae::Theme::light(), "home").into()
+        sundae::widget::text("home").into()
     }
     pub fn subscriptions(_state: &Page) -> sundae::Subscription<Message> {
         sundae::Subscription::none()

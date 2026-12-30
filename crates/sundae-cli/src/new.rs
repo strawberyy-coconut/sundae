@@ -198,7 +198,8 @@ pub mod counter {
 }
 
 pub mod shell {
-    use sundae::{Cmd, LayoutOwner, Length, Theme, View, column, container, heading};
+    use sundae::widget::{column, container, text};
+    use sundae::{Cmd, LayoutOwner, Length, View};
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub struct Shell {
@@ -255,18 +256,13 @@ pub mod shell {
     where
         M: From<Message> + Clone + 'static,
     {
-        let theme = Theme::light();
-        let header: View<M> = heading(&theme, layout.title.clone()).into();
-        let body: View<M> = container(&theme, outlet)
-            .padding(theme.spacing.lg)
-            .into();
+        let header: View<M> = text(layout.title.clone()).size(28).into();
+        let body: View<M> = container(outlet).padding(16).into();
         let content: View<M> = column([header, body])
-            .spacing(theme.spacing.md)
-            .padding(theme.spacing.lg)
+            .spacing(12)
+            .padding(16)
             .into();
-        container(&theme, content)
-            .background(theme.palette.background)
-            .text_color(theme.palette.text)
+        container(content)
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
@@ -274,7 +270,8 @@ pub mod shell {
 }
 
 pub mod home {
-    use sundae::{Capabilities, Cmd, Task, Theme, View, button, column, text};
+    use sundae::widget::{button, column, text};
+    use sundae::{Capabilities, Cmd, Task, View};
 
     use super::counter;
 
@@ -330,27 +327,24 @@ pub mod home {
     }
 
     pub fn view(page: &Page, counter: counter::View) -> View<Message> {
-        let theme = Theme::light();
         let local: View<Message> = text(
-            &theme,
             format!("Page counter: {}", page.local_clicks),
         )
         .into();
         let local_button: View<Message> =
-            button(&theme, text(&theme, "Page +1"))
+            button(text("Page +1"))
                 .on_press(Message::LocalClick)
                 .into();
         let shared: View<Message> = text(
-            &theme,
             format!("Shared counter: {}", counter.count()),
         )
         .into();
         let shared_button: View<Message> =
-            button(&theme, text(&theme, "Shared +1"))
+            button(text("Shared +1"))
                 .on_press(Message::SharedClick)
                 .into();
         let save_button: View<Message> =
-            button(&theme, text(&theme, "Save"))
+            button(text("Save"))
                 .on_press(Message::Save)
                 .into();
         column([
@@ -360,7 +354,7 @@ pub mod home {
             shared_button,
             save_button,
         ])
-        .spacing(theme.spacing.sm)
+        .spacing(8)
         .into()
     }
 }

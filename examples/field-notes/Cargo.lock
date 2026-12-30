@@ -2700,8 +2700,8 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 name = "sundae"
 version = "0.1.0"
 dependencies = [
+ "iced_widget",
  "sundae-core",
- "sundae-kit",
  "sundae-macros",
  "sundae-routing",
 ]
@@ -2729,15 +2729,6 @@ dependencies = [
  "serde",
  "serde_urlencoded",
  "sundae-routing",
-]
-
-[[package]]
-name = "sundae-kit"
-version = "0.1.0"
-dependencies = [
- "iced_core",
- "iced_widget",
- "sundae-core",
 ]
 
 [[package]]

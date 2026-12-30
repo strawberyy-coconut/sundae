@@ -5,7 +5,6 @@ members = [
     "crates/sundae-build",
     "crates/sundae-cli",
     "crates/sundae-core",
-    "crates/sundae-kit",
     "crates/sundae-macros",
     "crates/sundae-routing",
     "crates/sundae-target",
@@ -24,7 +23,6 @@ globset = "0.4"
 arboard = { version = "3", default-features = false }
 command-group = "5"
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "thread-pool", "x11", "wayland"] }
-iced-core = { package = "iced_core", version = "=0.14.0" }
 iced-futures = { package = "iced_futures", version = "=0.14.0" }
 iced-runtime = { package = "iced_runtime", version = "=0.14.0" }
 iced-widget = { package = "iced_widget", version = "=0.14.0", features = ["image"] }
@@ -39,7 +37,6 @@ serde_json = "1"
 sha2 = "0.10"
 sundae-build = { path = "crates/sundae-build" }
 sundae-core = { path = "crates/sundae-core" }
-sundae-kit = { path = "crates/sundae-kit" }
 sundae-macros = { path = "crates/sundae-macros" }
 sundae-vanilla-target = { path = "crates/sundae-targets/vanilla" }
 sundae-routing = { path = "crates/sundae-routing" }

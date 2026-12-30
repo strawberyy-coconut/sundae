@@ -1,8 +1,8 @@
 //! `/notes/{id}` — note detail page.
 
+use sundae::widget::{button, column, container, row, text};
 use sundae::{
-    Capabilities, ClipboardError, Cmd, Path, Subscription, Task, Theme, View, button, card,
-    column, row, text,
+    Capabilities, ClipboardError, Cmd, Path, Subscription, Task, View,
 };
 
 use crate::routes::Route;
@@ -71,50 +71,37 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
 }
 
 pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
-    let theme = Theme::light();
-
     let Some(entry) = notebook.entry(page.id) else {
-        let missing: View<Message> =
-            text(&theme, format!("Note #{} is not in the notebook.", page.id)).into();
-        let back: View<Message> = button(&theme, text(&theme, "Back to notes"))
+        let missing: View<Message> = text(format!("Note #{} is not in the notebook.", page.id)).into();
+        let back: View<Message> = button(text("Back to notes"))
             .on_press(Message::Back)
             .into();
-        return card(&theme, column([missing, back]).spacing(theme.spacing.sm)).into();
+        return container(column([missing, back]).spacing(8)).padding(16).into();
     };
 
-    let meta: View<Message> = text(
-        &theme,
-        format!(
-            "Note #{} · {}",
-            entry.id,
-            if entry.pinned { "pinned" } else { "not pinned" }
-        ),
-    )
+    let meta: View<Message> = text(format!(
+        "Note #{} · {}",
+        entry.id,
+        if entry.pinned { "pinned" } else { "not pinned" }
+    ))
     .into();
-    let title: View<Message> = text(&theme, entry.title.clone()).into();
+    let title: View<Message> = text(entry.title.clone()).into();
 
-    let copy: View<Message> = button(&theme, text(&theme, "Copy title"))
+    let copy: View<Message> = button(text("Copy title"))
         .on_press(Message::CopyTitle)
         .into();
-    let pin: View<Message> = button(
-        &theme,
-        text(&theme, if entry.pinned { "Unpin" } else { "Pin" }),
-    )
-    .on_press(Message::TogglePin)
-    .into();
-    let delete: View<Message> = button(&theme, text(&theme, "Delete"))
+    let pin: View<Message> = button(text(if entry.pinned { "Unpin" } else { "Pin" }))
+        .on_press(Message::TogglePin)
+        .into();
+    let delete: View<Message> = button(text("Delete"))
         .on_press(Message::Delete)
         .into();
-    let back: View<Message> = button(&theme, text(&theme, "Back"))
-        .on_press(Message::Back)
-        .into();
+    let back: View<Message> = button(text("Back")).on_press(Message::Back).into();
 
     let mut children: Vec<View<Message>> = vec![
         meta,
         title,
-        row([copy, pin, delete, back])
-            .spacing(theme.spacing.sm)
-            .into(),
+        row([copy, pin, delete, back]).spacing(8).into(),
     ];
 
     if let Some(copied) = page.copied {
@@ -123,8 +110,8 @@ pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
         } else {
             "Clipboard write failed."
         };
-        children.push(text(&theme, status).into());
+        children.push(text(status).into());
     }
 
-    card(&theme, column(children).spacing(theme.spacing.sm)).into()
+    container(column(children).spacing(8)).padding(16).into()
 }

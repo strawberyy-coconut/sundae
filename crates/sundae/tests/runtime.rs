@@ -190,16 +190,16 @@ mod app {
         where
             M: From<Message> + Clone + 'a,
         {
-            let theme = sundae::Theme::light();
             let status = format!("signed={}", session.is_signed_in());
-            let lead: sundae::Element<'a, M> = sundae::text(&theme, layout.banner.as_str()).into();
-            let status: sundae::Element<'a, M> = sundae::text(&theme, status).into();
+            let lead: sundae::Element<'a, M> =
+                sundae::widget::text(layout.banner.as_str()).into();
+            let status: sundae::Element<'a, M> = sundae::widget::text(status).into();
             let action: sundae::Element<'a, M> =
-                sundae::button(&theme, sundae::text(&theme, "banner"))
+                sundae::widget::button(sundae::widget::text("banner"))
                     .on_press(M::from(Message::SetBanner("from-view".to_owned())))
                     .into();
-            sundae::column([lead, status, action, outlet])
-                .spacing(theme.spacing.sm)
+            sundae::widget::column([lead, status, action, outlet])
+                .spacing(8)
                 .into()
         }
         pub fn subscriptions(
@@ -276,19 +276,18 @@ mod app {
         where
             M: From<Message> + Clone + 'static,
         {
-            let theme = sundae::Theme::light();
             let heading = format!(
                 "users:{}:{}:{}",
                 layout.user_id,
                 id.get().0,
                 shell.view().banner()
             );
-            let lead: View<M> = sundae::text(&theme, heading).into();
-            let action: View<M> = sundae::button(&theme, sundae::text(&theme, "refresh"))
+            let lead: View<M> = sundae::widget::text(heading).into();
+            let action: View<M> = sundae::widget::button(sundae::widget::text("refresh"))
                 .on_press(M::from(Message::Refresh))
                 .into();
-            sundae::column([lead, action, outlet])
-                .spacing(theme.spacing.sm)
+            sundae::widget::column([lead, action, outlet])
+                .spacing(8)
                 .into()
         }
         pub fn subscriptions(
@@ -354,19 +353,18 @@ mod app {
         }
 
         pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
-            let theme = sundae::Theme::light();
             let label = format!(
                 "home clicks={} signed={}",
                 page.clicks,
                 session.is_signed_in()
             );
-            let lead: sundae::View<Message> = sundae::text(&theme, label).into();
+            let lead: sundae::View<Message> = sundae::widget::text(label).into();
             let action: sundae::View<Message> =
-                sundae::button(&theme, sundae::text(&theme, "click"))
+                sundae::widget::button(sundae::widget::text("click"))
                     .on_press(Message::Clicked)
                     .into();
-            sundae::column([lead, action])
-                .spacing(theme.spacing.sm)
+            sundae::widget::column([lead, action])
+                .spacing(8)
                 .into()
         }
         pub fn subscriptions(
@@ -404,8 +402,7 @@ mod app {
 
         pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
             let _ = page;
-            let theme = sundae::Theme::light();
-            sundae::text(&theme, format!("admin signed={}", session.is_signed_in())).into()
+            sundae::widget::text(format!("admin signed={}", session.is_signed_in())).into()
         }
         pub fn subscriptions(
             _page: &Page,
@@ -449,15 +446,11 @@ mod app {
         }
 
         pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
-            let theme = sundae::Theme::light();
-            sundae::text(
-                &theme,
-                format!(
-                    "login mounted={} signed={}",
-                    page.signed_in_at_mount,
-                    session.is_signed_in()
-                ),
-            )
+            sundae::widget::text(format!(
+                "login mounted={} signed={}",
+                page.signed_in_at_mount,
+                session.is_signed_in()
+            ))
             .into()
         }
         pub fn subscriptions(
@@ -551,7 +544,6 @@ mod app {
             users: Scope<'_, super::users::Layout>,
             session: super::session::View<'_>,
         ) -> sundae::View<Message> {
-            let theme = sundae::Theme::light();
             let query_tab = match query.as_ref() {
                 Ok(query) => query.tab.as_str(),
                 Err(_) => "invalid",
@@ -566,13 +558,13 @@ mod app {
                 users.view().user_id(),
                 session.is_signed_in()
             );
-            let lead: sundae::View<Message> = sundae::text(&theme, label).into();
+            let lead: sundae::View<Message> = sundae::widget::text(label).into();
             let action: sundae::View<Message> =
-                sundae::button(&theme, sundae::text(&theme, "refresh"))
+                sundae::widget::button(sundae::widget::text("refresh"))
                     .on_press(Message::Refresh)
                     .into();
-            sundae::column([lead, action])
-                .spacing(theme.spacing.sm)
+            sundae::widget::column([lead, action])
+                .spacing(8)
                 .into()
         }
         pub fn subscriptions(
@@ -591,7 +583,7 @@ mod app {
     }
 
     pub mod capability_page {
-        use sundae::{Capabilities, Cmd, HttpRequest, Task, Theme, View, text};
+        use sundae::{Capabilities, Cmd, HttpRequest, Task, View};
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page {
@@ -673,14 +665,10 @@ mod app {
         }
 
         pub fn view(page: &Page) -> View<Message> {
-            let theme = Theme::light();
-            text(
-                &theme,
-                format!(
-                    "clock={} storage={:?} http={:?} clipboard={}",
-                    page.probed_clock, page.storage_value, page.http_body, page.clipboard_text
-                ),
-            )
+            sundae::widget::text(format!(
+                "clock={} storage={:?} http={:?} clipboard={}",
+                page.probed_clock, page.storage_value, page.http_body, page.clipboard_text
+            ))
             .into()
         }
 
@@ -690,7 +678,7 @@ mod app {
     }
 
     pub mod init_page {
-        use sundae::{Cmd, Task, Theme, View, text};
+        use sundae::{Cmd, Task, View};
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page;
@@ -720,8 +708,7 @@ mod app {
 
         pub fn view(page: &Page) -> View<Message> {
             let _ = page;
-            let theme = Theme::light();
-            text(&theme, "init").into()
+            sundae::widget::text("init").into()
         }
 
         pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
@@ -751,8 +738,7 @@ mod app {
 
         pub fn view(page: &Page) -> sundae::View<Message> {
             let _ = page;
-            let theme = sundae::Theme::light();
-            sundae::text(&theme, "denied").into()
+            sundae::widget::text("denied").into()
         }
         pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
             sundae::Subscription::none()
@@ -781,8 +767,7 @@ mod app {
 
         pub fn view(page: &Page) -> sundae::View<Message> {
             let _ = page;
-            let theme = sundae::Theme::light();
-            sundae::text(&theme, "loop").into()
+            sundae::widget::text("loop").into()
         }
         pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
             sundae::Subscription::none()
@@ -817,8 +802,7 @@ mod app {
         }
 
         pub fn view(page: &Page, rest: PathTail) -> sundae::View<Message> {
-            let theme = sundae::Theme::light();
-            sundae::text(&theme, format!("{}:{}", page.tail, rest.as_str())).into()
+            sundae::widget::text(format!("{}:{}", page.tail, rest.as_str())).into()
         }
         pub fn subscriptions(_page: &Page, rest: PathTail) -> sundae::Subscription<Message> {
             let _ = rest.as_str();
@@ -1194,8 +1178,7 @@ mod bare {
         }
 
         pub fn view(page: &Page) -> sundae::View<Message> {
-            let theme = sundae::Theme::light();
-            sundae::text(&theme, format!("bare clicks={}", page.clicks)).into()
+            sundae::widget::text(format!("bare clicks={}", page.clicks)).into()
         }
         pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
             sundae::Subscription::none()
@@ -1244,17 +1227,17 @@ mod bare {
             info: RouteInfo<'a>,
             shared: super::shared::View<'a>,
         ) -> sundae::Element<'a, Message> {
-            let theme = sundae::Theme::light();
             let (team, member) = params.get();
-            let lead: sundae::Element<'a, Message> = sundae::text(
-                &theme,
-                format!("{} team={team} member={member}", page.label),
-            )
+            let lead: sundae::Element<'a, Message> = sundae::widget::text(format!(
+                "{} team={team} member={member}",
+                page.label
+            ))
             .into();
-            let title: sundae::Element<'a, Message> = sundae::text(&theme, shared.title()).into();
-            let path: sundae::Element<'a, Message> = sundae::text(&theme, info.path).into();
-            sundae::column([lead, title, path])
-                .spacing(theme.spacing.sm)
+            let title: sundae::Element<'a, Message> =
+                sundae::widget::text(shared.title()).into();
+            let path: sundae::Element<'a, Message> = sundae::widget::text(info.path).into();
+            sundae::widget::column([lead, title, path])
+                .spacing(8)
                 .into()
         }
         pub fn subscriptions(

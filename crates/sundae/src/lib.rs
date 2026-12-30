@@ -2,42 +2,63 @@
 //!
 //! Applications normally depend on this crate only. It re-exports the logical
 //! application model from `sundae-core`, the shared path rules from
-//! `sundae-routing`, and the procedural macros from `sundae-macros`.
+//! `sundae-routing`, the procedural macros from `sundae-macros`, and the iced
+//! widget module used to build views.
 
 #![forbid(unsafe_code)]
 
 // Lets generated code use `::sundae::...` even inside this crate itself.
 extern crate self as sundae;
 
+pub use iced_widget::core::{
+    Alignment, Background, Border, Color, ContentFit, Length, Padding, Pixels, Shadow, alignment,
+    border,
+};
 pub use sundae_core::*;
-#[cfg(feature = "kit")]
-pub use sundae_kit::*;
 pub use sundae_macros::{asset, routes};
 pub use sundae_routing::{
     InsertError, MatchError, Param, PathError, PathTail, PathTailError, Pattern, Probe, RawMatch,
     ReverseError, Router, Segment, Target, normalize_path, split_target,
 };
 
+/// Re-exported iced widgets for building views.
+///
+/// Sundae adds no widget layer of its own: views use ordinary iced widgets,
+/// whether through this module or a direct `iced` dependency.
+pub mod widget {
+    pub use iced_widget::*;
+}
+
+/// The element type produced by Sundae views: an ordinary iced element with
+/// iced's default theme and renderer.
+pub type Element<'a, Message, Renderer = iced_widget::Renderer> =
+    iced_widget::core::Element<'a, Message, iced_widget::Theme, Renderer>;
+
+/// An owned element with no borrow lifetime.
+///
+/// Views return this by default so they do not need lifetime parameters.
+/// Borrowed [`Element`] values remain available when a view deliberately
+/// borrows state or shared data for one render.
+pub type View<Message, Renderer = iced_widget::Renderer> = Element<'static, Message, Renderer>;
+
 /// Conversion accepted for the output of generated page and layout `view` calls.
 ///
 /// This exists so a wrong `view` return type produces a targeted diagnostic
 /// instead of an obscure iterator error. Application code normally returns a
-/// kit [`View`] directly and never names this trait.
-#[cfg(feature = "kit")]
+/// [`View`] or borrowed [`Element`] directly and never names this trait.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a valid `view` output for a page or layout",
-    note = "`view` should return `sundae::View<Message>` (owned, no lifetime annotations); borrowed `sundae::Element<'_, Message>` is supported as an opt-in; build elements from kit widgets and finish with `.into()`"
+    note = "`view` should return `sundae::View<Message>` (owned, no lifetime annotations) or borrowed `sundae::Element<'_, Message>`; build elements from iced widgets (for example `sundae::widget::text`) and finish with `.into()`"
 )]
 pub trait ViewOutput<Message> {
-    /// Convert this output into a kit element with any shorter lifetime.
-    fn into_view_output<'a>(self) -> sundae_kit::Element<'a, Message>
+    /// Reborrow this output as an element with any shorter lifetime.
+    fn into_view_output<'a>(self) -> Element<'a, Message>
     where
         Self: 'a;
 }
 
-#[cfg(feature = "kit")]
-impl<'view, Message> ViewOutput<Message> for sundae_kit::Element<'view, Message> {
-    fn into_view_output<'out>(self) -> sundae_kit::Element<'out, Message>
+impl<'view, Message> ViewOutput<Message> for Element<'view, Message> {
+    fn into_view_output<'out>(self) -> Element<'out, Message>
     where
         Self: 'out,
     {

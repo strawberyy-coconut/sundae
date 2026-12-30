@@ -6,14 +6,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+iced-widget.workspace = true
 sundae-core.workspace = true
-sundae-kit = { workspace = true, optional = true }
 sundae-macros.workspace = true
 sundae-routing.workspace = true
-
-[features]
-default = ["kit"]
-kit = ["dep:sundae-kit"]
 
 [dev-dependencies]
 futures.workspace = true

@@ -2717,9 +2717,9 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "iced_runtime",
+ "iced_widget",
  "serde",
  "sundae-core",
- "sundae-kit",
  "sundae-macros",
  "sundae-routing",
  "trybuild",
@@ -2762,15 +2762,6 @@ dependencies = [
  "serde",
  "serde_urlencoded",
  "sundae-routing",
-]
-
-[[package]]
-name = "sundae-kit"
-version = "0.1.0"
-dependencies = [
- "iced_core",
- "iced_widget",
- "sundae-core",
 ]
 
 [[package]]

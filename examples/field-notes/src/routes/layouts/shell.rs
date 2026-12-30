@@ -1,9 +1,7 @@
 //! The root layout.
 
-use sundae::{
-    Cmd, LayoutOwner, Length, Subscription, Theme, View, button, column, container, heading,
-    row, text,
-};
+use sundae::widget::{button, column, container, row, text};
+use sundae::{Cmd, LayoutOwner, Length, Subscription, View};
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
@@ -77,37 +75,33 @@ pub fn view<M>(
 where
     M: From<Message> + Clone + 'static,
 {
-    let theme = Theme::light();
-    let header: View<M> = heading(&theme, layout.title.clone()).into();
+    let header: View<M> = text(layout.title.clone()).size(28).into();
 
-    let nav_overview: View<M> = button(&theme, text(&theme, "Overview"))
+    let nav_overview: View<M> = button(text("Overview"))
         .on_press(M::from(Message::Overview))
         .into();
-    let nav_library: View<M> = button(&theme, text(&theme, "Notes"))
+    let nav_library: View<M> = button(text("Notes"))
         .on_press(M::from(Message::Library))
         .into();
-    let nav_about: View<M> = button(&theme, text(&theme, "About"))
+    let nav_about: View<M> = button(text("About"))
         .on_press(M::from(Message::About))
         .into();
-    let navigation: View<M> = row([nav_overview, nav_library, nav_about])
-        .spacing(theme.spacing.sm)
-        .into();
+    let navigation: View<M> = row([nav_overview, nav_library, nav_about]).spacing(8).into();
 
-    let status: View<M> = text(
-        &theme,
-        format!("{} notes · {} pinned", notebook.total(), notebook.pinned()),
-    )
+    let status: View<M> = text(format!(
+        "{} notes · {} pinned",
+        notebook.total(),
+        notebook.pinned()
+    ))
     .into();
 
-    let body: View<M> = container(&theme, outlet).padding(theme.spacing.lg).into();
+    let body: View<M> = container(outlet).padding(16).into();
 
     let content: View<M> = column([header, navigation, status, body])
-        .spacing(theme.spacing.md)
-        .padding(theme.spacing.lg)
+        .spacing(12)
+        .padding(16)
         .into();
-    container(&theme, content)
-        .background(theme.palette.background)
-        .text_color(theme.palette.text)
+    container(content)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()

@@ -1,4 +1,4 @@
-error[E0277]: `Shell` cannot be used as a layout in `routes!` because it does not implement `LayoutOwner`
+error[E0277]: `shell::Shell` cannot be used as a layout in `routes!` because it does not implement `LayoutOwner`
   --> tests/ui/fail/layout_missing_owner.rs:49:1
    |
 49 | / sundae::routes! {
@@ -9,7 +9,7 @@ error[E0277]: `Shell` cannot be used as a layout in `routes!` because it does no
 54 | | }
    | |_^ unsatisfied trait bound
    |
-help: the trait `LayoutOwner` is not implemented for `Shell`
+help: the trait `LayoutOwner` is not implemented for `shell::Shell`
   --> tests/ui/fail/layout_missing_owner.rs:7:5
    |
  7 |     pub struct Shell;

@@ -1,6 +1,7 @@
 //! `/notes` — note list page.
 
-use sundae::{Cmd, Subscription, Theme, View, button, card, column, row, text, text_input};
+use sundae::widget::{button, column, container, row, text, text_input};
+use sundae::{Cmd, Subscription, View};
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
@@ -48,54 +49,42 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
 }
 
 pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
-    let theme = Theme::light();
-    let input: View<Message> = text_input(&theme, "Write a note title…", page.draft.clone())
+    let input: View<Message> = text_input("Write a note title…", &page.draft)
         .on_input(Message::DraftChanged)
         .on_submit(Message::SubmitDraft)
         .into();
-    let add: View<Message> = button(&theme, text(&theme, "Add note"))
+    let add: View<Message> = button(text("Add note"))
         .on_press(Message::SubmitDraft)
         .into();
 
     let mut children: Vec<View<Message>> = vec![
-        text(
-            &theme,
-            "Add a note above, then open it to pin, copy, or delete it.",
-        )
-        .into(),
-        row([input, add]).spacing(theme.spacing.sm).into(),
+        text("Add a note above, then open it to pin, copy, or delete it.").into(),
+        row([input, add]).spacing(8).into(),
     ];
 
     if notebook.entries().is_empty() {
-        children.push(text(&theme, "No notes in the notebook yet.").into());
+        children.push(text("No notes in the notebook yet.").into());
     }
 
     for entry in notebook.entries() {
         let marker = if entry.pinned { "★" } else { "☆" };
         let title: View<Message> =
-            text(&theme, format!("#{} {marker} {}", entry.id, entry.title)).into();
-        let open: View<Message> = button(&theme, text(&theme, "Open"))
+            text(format!("#{} {marker} {}", entry.id, entry.title)).into();
+        let open: View<Message> = button(text("Open"))
             .on_press(Message::Open(entry.id))
             .into();
-        let pin: View<Message> = button(
-            &theme,
-            text(&theme, if entry.pinned { "Unpin" } else { "Pin" }),
-        )
-        .on_press(Message::TogglePin(entry.id))
-        .into();
-        let delete: View<Message> = button(&theme, text(&theme, "Delete"))
+        let pin: View<Message> = button(text(if entry.pinned { "Unpin" } else { "Pin" }))
+            .on_press(Message::TogglePin(entry.id))
+            .into();
+        let delete: View<Message> = button(text("Delete"))
             .on_press(Message::Delete(entry.id))
             .into();
-        children.push(
-            row([title, open, pin, delete])
-                .spacing(theme.spacing.sm)
-                .into(),
-        );
+        children.push(row([title, open, pin, delete]).spacing(8).into());
     }
 
     if let Some(notice) = notebook.notice() {
-        children.push(text(&theme, notice.to_owned()).into());
+        children.push(text(notice.to_owned()).into());
     }
 
-    card(&theme, column(children).spacing(theme.spacing.sm)).into()
+    container(column(children).spacing(8)).padding(16).into()
 }
