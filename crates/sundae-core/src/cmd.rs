@@ -444,6 +444,22 @@ impl<M: OwnerMessage> Cmd<M> {
         }
     }
 
+    /// Convert an owner's command into a command at a wrapping owner that
+    /// shares the same upstream and route types.
+    ///
+    /// Only task result messages change; upstream messages and navigation
+    /// intents are preserved unchanged.
+    pub fn map_message<O>(self, message: impl FnMut(M) -> O + MaybeSend + 'static) -> Cmd<O>
+    where
+        O: OwnerMessage<Upstream = M::Upstream, Route = M::Route>,
+    {
+        Cmd {
+            tasks: self.tasks.map(message),
+            upstream: self.upstream,
+            navigation: self.navigation,
+        }
+    }
+
     /// Convert an owner's command into a command at a wrapping owner.
     ///
     /// Generated glue uses this to lift a page, layout, or domain command into

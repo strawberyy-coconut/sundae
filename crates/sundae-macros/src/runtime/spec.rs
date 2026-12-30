@@ -52,14 +52,10 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote! {
             #node_id => {
                 let (__state, __cmd) = #facade::call_init(#init_fn, __ctx);
-                let __cmd = __cmd.map_owner(
-                    move |__m| AppMessage::Layout {
-                        target: __layout_instance_id,
-                        message: __LayoutMessage::#variant(__m),
-                    },
-                    |__upstream| __upstream,
-                    |__navigation| __navigation,
-                );
+                let __cmd = __cmd.map_message(move |__m| AppMessage::Layout {
+                    target: __layout_instance_id,
+                    message: __LayoutMessage::#variant(__m),
+                });
                 (__AnyLayout::#variant(__state), __cmd)
             }
         }
@@ -76,14 +72,10 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote! {
             #pattern => {
                 let (__state, __cmd) = #facade::call_init(#init_fn, __ctx);
-                let __cmd = __cmd.map_owner(
-                    move |__m| AppMessage::Page {
-                        target: __page_instance_id,
-                        message: __PageMessage::#variant(__m),
-                    },
-                    |__upstream| __upstream,
-                    |__navigation| __navigation,
-                );
+                let __cmd = __cmd.map_message(move |__m| AppMessage::Page {
+                    target: __page_instance_id,
+                    message: __PageMessage::#variant(__m),
+                });
                 (__AnyPage::#variant(__state), __cmd)
             }
         }
@@ -105,14 +97,10 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                     return ::core::option::Option::None;
                 };
                 let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
-                ::core::option::Option::Some(__cmd.map_owner(
-                    move |__m| AppMessage::Page {
-                        target,
-                        message: __PageMessage::#variant(__m),
-                    },
-                    |__upstream| __upstream,
-                    |__navigation| __navigation,
-                ))
+                ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Page {
+                    target,
+                    message: __PageMessage::#variant(__m),
+                }))
             }
         }
     });
@@ -126,14 +114,10 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                     return ::core::option::Option::None;
                 };
                 let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
-                ::core::option::Option::Some(__cmd.map_owner(
-                    move |__m| AppMessage::Layout {
-                        target,
-                        message: __LayoutMessage::#variant(__m),
-                    },
-                    |__upstream| __upstream,
-                    |__navigation| __navigation,
-                ))
+                ::core::option::Option::Some(__cmd.map_message(move |__m| AppMessage::Layout {
+                    target,
+                    message: __LayoutMessage::#variant(__m),
+                }))
             }
         }
     });
@@ -166,11 +150,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 let __state: &mut #state_ty = &mut shared.#field;
                 let __ctx = #facade::__private::DomainContext;
                 let __cmd = #facade::call_update(#update_fn, __state, message, &__ctx);
-                __cmd.map_owner(
-                    |__m| AppMessage::Domain(SharedMessage::#variant(__m)),
-                    |__u| __u,
-                    |__n| __n,
-                )
+                __cmd.map_message(|__m| AppMessage::Domain(SharedMessage::#variant(__m)))
             }
         }
     });
@@ -521,11 +501,43 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             }
         }
 
-        #facade::__private::__sundae_app_wrapper!(App, __SundaeAppSpec);
+        /// The generated headless application runtime for this route table.
+        pub struct App {
+            inner: #facade::__private::Runtime<__SundaeAppSpec>,
+        }
 
         impl App {
+            /// Create an empty app with the route router and shared state.
+            pub fn new(shared: #shared_ty) -> Self {
+                Self {
+                    inner: #facade::__private::Runtime::new(shared),
+                }
+            }
+
             #(#page_accessor_impls)*
             #(#layout_accessor_impls)*
+        }
+
+        impl ::core::ops::Deref for App {
+            type Target = #facade::__private::Runtime<__SundaeAppSpec>;
+
+            fn deref(&self) -> &Self::Target {
+                &self.inner
+            }
+        }
+
+        impl ::core::ops::DerefMut for App {
+            fn deref_mut(&mut self) -> &mut Self::Target {
+                &mut self.inner
+            }
+        }
+
+        impl #facade::__private::AppHandle for App {
+            type Spec = __SundaeAppSpec;
+
+            fn wrap(inner: #facade::__private::Runtime<__SundaeAppSpec>) -> Self {
+                Self { inner }
+            }
         }
     }
 }

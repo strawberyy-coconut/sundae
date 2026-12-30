@@ -31,8 +31,8 @@ mod tree;
 
 #[doc(hidden)]
 pub use app::{
-    AppContext, AppMessageParts, AppRoute, AppSpec, DomainContext, RootDispatch, RouteTable,
-    Runtime, UpstreamParts,
+    AppContext, AppHandle, AppMessageParts, AppRoute, AppSpec, DomainContext, RootDispatch,
+    RouteTable, Runtime, UpstreamParts,
 };
 pub use asset::{Asset, AssetStrategy, Dimensions};
 pub use capture::parse_capture;

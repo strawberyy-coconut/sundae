@@ -6,6 +6,8 @@
 //! the state machine that drives them: route matching and guards, mounting
 //! and transitions, history resolution, turn ordering, and upstream waves.
 
+use std::ops::{Deref, DerefMut};
+
 use iced_futures::Subscription;
 use iced_runtime::Task;
 use sundae_routing::{MatchError, PathTail, normalize_path, split_target};
@@ -903,6 +905,127 @@ impl<S: AppSpec> HostedApp for Runtime<S> {
 
     fn view(&self) -> Option<S::View<'_>> {
         Runtime::view(self)
+    }
+}
+
+/// Implemented by a generated app handle that derefs to its [`Runtime`].
+///
+/// Core provides the `RuntimeApp`, `HostedApp`, and extractor traits for the
+/// generated handle so each route table does not repeat forwarding impls.
+#[doc(hidden)]
+pub trait AppHandle: Sized + DerefMut + Deref<Target = Runtime<Self::Spec>> + 'static {
+    /// The generated app spec wrapped by this handle.
+    type Spec: AppSpec;
+
+    /// Wrap a runtime value in the handle.
+    fn wrap(inner: Runtime<Self::Spec>) -> Self;
+}
+
+impl<T: AppHandle> HasShared for T {
+    type Shared = <<T as AppHandle>::Spec as AppSpec>::Shared;
+
+    fn shared(&self) -> &Self::Shared {
+        <Runtime<T::Spec> as HasShared>::shared(&**self)
+    }
+}
+
+impl<T: AppHandle> HasCaptures for T {
+    fn capture_values(&self) -> &[String] {
+        <Runtime<T::Spec> as HasCaptures>::capture_values(&**self)
+    }
+}
+
+impl<T: AppHandle> HasQuery for T {
+    fn query_string(&self) -> &str {
+        <Runtime<T::Spec> as HasQuery>::query_string(&**self)
+    }
+}
+
+impl<T: AppHandle> HasPathTail for T {
+    fn path_tail(&self) -> &PathTail {
+        <Runtime<T::Spec> as HasPathTail>::path_tail(&**self)
+    }
+}
+
+impl<T: AppHandle> HasRouteInfo for T {
+    fn route_info(&self) -> RouteInfo<'_> {
+        <Runtime<T::Spec> as HasRouteInfo>::route_info(&**self)
+    }
+}
+
+impl<T: AppHandle> RuntimeApp for T {
+    type Route = <T::Spec as AppSpec>::Route;
+    type Message = <T::Spec as AppSpec>::Message;
+
+    fn owner_chain(&self) -> Vec<String> {
+        <Runtime<T::Spec> as RuntimeApp>::owner_chain(&**self)
+    }
+
+    fn owner_of(&self, message: &Self::Message) -> &'static str {
+        <Runtime<T::Spec> as RuntimeApp>::owner_of(&**self, message)
+    }
+
+    fn update(&mut self, message: Self::Message) -> Cmd<Self::Message> {
+        <Runtime<T::Spec> as RuntimeApp>::update(&mut **self, message)
+    }
+
+    fn deliver_upstream(
+        &mut self,
+        upstream: <Self::Message as OwnerMessage>::Upstream,
+    ) -> Cmd<Self::Message> {
+        <Runtime<T::Spec> as RuntimeApp>::deliver_upstream(&mut **self, upstream)
+    }
+
+    fn subscriptions(&self) -> Subscription<Self::Message> {
+        <Runtime<T::Spec> as RuntimeApp>::subscriptions(&**self)
+    }
+
+    fn resolve_navigation(&mut self, navigation: Nav<Self::Route>) -> Option<HistoryAction> {
+        <Runtime<T::Spec> as RuntimeApp>::resolve_navigation(&mut **self, navigation)
+    }
+}
+
+impl<T: AppHandle> HostedApp for T {
+    type View<'a>
+        = <T::Spec as AppSpec>::View<'a>
+    where
+        Self: 'a;
+
+    fn create() -> Self {
+        Self::wrap(Runtime::new(
+            <<T::Spec as AppSpec>::Shared as Default>::default(),
+        ))
+    }
+
+    fn visit(&mut self, location: &str) {
+        let _ = Runtime::visit(&mut **self, location);
+    }
+
+    fn location(&self) -> Option<String> {
+        Runtime::location(&**self)
+    }
+
+    fn take_pending_tasks(&mut self) -> Task<Self::Message> {
+        Runtime::take_pending_tasks(&mut **self)
+    }
+
+    fn handle_history_event(&mut self, event: &HistoryEvent) {
+        Runtime::handle_history_event(&mut **self, event);
+    }
+
+    fn update_with_effects(
+        &mut self,
+        message: Self::Message,
+    ) -> Result<TurnEffects<Self::Message>, WaveLimitExceeded> {
+        Runtime::update(&mut **self, message)
+    }
+
+    fn flush_history(&mut self, driver: &mut impl Driver) {
+        Runtime::flush_history(&mut **self, driver);
+    }
+
+    fn view(&self) -> Option<Self::View<'_>> {
+        Runtime::view(&**self)
     }
 }
 
