@@ -129,11 +129,12 @@ impl_update_handler!(A0, A1, A2, A3, A4, A5);
 
 /// Adapter for a page or layout `view` function.
 ///
-/// The output type may borrow from the state for the duration of one render;
-/// it is inferred from the function's return type.
+/// The output type is inferred from the function's return type. Ordinary
+/// views return an owned `sundae::View<Message>`; returning a borrowed
+/// `Element<'_, Message>` to borrow state for one render remains supported.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a valid `view` function for a page or layout",
-    note = "`view` takes `(&State, <extractors...>)` and returns `Element<'_, Message>`"
+    note = "`view` takes `(&State, <extractors...>)` and returns owned `sundae::View<Message>` by default (borrowed `Element<'_, Message>` is also accepted)"
 )]
 pub trait ViewHandler<'a, C, Args> {
     /// The owner state type passed read-only to `view`.
@@ -224,7 +225,7 @@ impl_subscription_handler!(A0, A1, A2, A3, A4, A5);
 /// node message type without naming it in the layout module.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a valid layout `view` function",
-    note = "layout `view` takes `(&State, <extractors...>, outlet)` and returns `Element<'_, M>` where `M: From<layout::Message> + Clone + 'a`"
+    note = "layout `view` takes `(&State, <extractors...>, outlet)` and returns an element; the default owned form is `View<M>` with `M: From<layout::Message> + Clone + 'static`"
 )]
 pub trait OutletViewHandler<'a, C, Outlet, Args> {
     /// The layout state type passed read-only to `view`.

@@ -35,8 +35,7 @@ pub type Element<'a, Message, Renderer = iced_widget::Renderer> =
 /// Views return this by default so they do not need lifetime parameters.
 /// Borrowed [`Element`] values remain available when a view deliberately
 /// borrows state or shared data for one render.
-pub type View<Message, Renderer = iced_widget::Renderer> =
-    Element<'static, Message, Renderer>;
+pub type View<Message, Renderer = iced_widget::Renderer> = Element<'static, Message, Renderer>;
 
 /// Common kit imports for page and layout modules.
 pub mod prelude {

@@ -5,12 +5,12 @@ error[E0277]: `()` is not a valid `view` output for a page or layout
 25 | |     shared = Shared;
 26 | |     "/" => home::Page,
 27 | | }
-   | |_^ the trait `ViewOutput<'_, _>` is not implemented for `()`
+   | |_^ the trait `ViewOutput<_>` is not implemented for `()`
    |
-   = note: `view` must return `sundae::Element<'_, Message>`; build it from kit widgets and finish with `.into()`
-help: the trait `ViewOutput<'a, Message>` is implemented for `iced_core::element::Element<'a, Message, iced_core::theme::Theme, ()>`
+   = note: `view` should return `sundae::View<Message>` (owned, no lifetime annotations); borrowed `sundae::Element<'_, Message>` is supported as an opt-in; build elements from kit widgets and finish with `.into()`
+help: the trait `ViewOutput<Message>` is implemented for `iced_core::element::Element<'view, Message, iced_core::theme::Theme, ()>`
   --> src/lib.rs
    |
-   | impl<'a, Message> ViewOutput<'a, Message> for sundae_kit::Element<'a, Message> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | impl<'view, Message> ViewOutput<Message> for sundae_kit::Element<'view, Message> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: this error originates in the macro `sundae::routes` (in Nightly builds, run with -Z macro-backtrace for more info)

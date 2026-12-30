@@ -46,11 +46,16 @@ pub fn update(
     }
 }
 
-pub fn view(page: &Page, session: session::View<'_>) -> Element<'_, Message> {
+pub fn view(page: &Page, session: session::View<'_>) -> View<Message> {
     let _ = session;
     /* ... */
 }
 ```
+
+Views return the owned `View<Message>` alias (an `Element<'static, Message>`) by default, so
+ordinary page code needs no lifetime annotations. A view that deliberately borrows state or
+shared data for one render can still return `Element<'a, Message>` with an explicit lifetime; that
+is the opt-in zero-copy form.
 
 The names and exact extractor list are illustrative; the responsibilities are not. A page function
 declares only the read-only inputs it needs:

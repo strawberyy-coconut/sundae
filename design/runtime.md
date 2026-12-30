@@ -46,8 +46,9 @@ domain messages), and an `App` with:
 - `App::take_pending_tasks()` for tasks produced while mounting during a direct `visit`;
 - `App::view()` for the active page and layout chain as a message-mapped `Element` (generic layout
   views receive the mapped outlet as their final parameter and lift their own message through
-  `From`; page/layout extractors resolve against `App` as the view context so rendered elements can
-  borrow shared and route data for the render lifetime);
+  `From`; page/layout extractors resolve against `App` as the view context; views return owned
+  `View<Message>` elements by default, and borrowed `Element<'a, Message>` remains supported when a
+  view deliberately borrows shared or route data for the render lifetime);
 - `RuntimeApp::subscriptions` batches active page and layout subscriptions (addressed with their
   live instance ids) plus persistent domain subscriptions, lifting all messages into `AppMessage`;
 - Page and layout `init` command tasks, upstream messages, and navigation intents are all processed;

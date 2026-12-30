@@ -58,12 +58,22 @@ pub fn update(
     session: session::View<'_>,
 ) -> Cmd<Message> { /* ... */ }
 
-pub fn view<'a>(
-    layout: &'a Layout,
+pub fn view<M>(
+    layout: &Layout,
     route: RouteInfo<'_>,
-    outlet: Element<'a, NodeMessage>,
-) -> Element<'a, NodeMessage> { /* ... */ }
+    outlet: View<M>,
+) -> View<M>
+where
+    M: From<Message> + Clone + 'static,
+{ /* ... */ }
 ```
+
+Layouts return the owned `View<M>` alias by default. The generic `M` is the generated parent node
+message type; the layout module lifts its own `Message` through `From` and passes the outlet
+through unchanged. A borrowed layout view that returns `Element<'a, M>` remains supported opt-in
+when it borrows layout or shared state for one render. Because an owned outer layout returns a
+`'static` element and cannot embed a borrowed outlet, an inner borrowed layout requires its
+ancestor layouts to use the borrowed form as well.
 
 The names and exact extractor list are illustrative; the responsibilities are not:
 

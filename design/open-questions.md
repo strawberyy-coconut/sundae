@@ -38,8 +38,10 @@ Settled calls are indexed in [Decisions](decisions.md).
 - **View projection ergonomics.** The extractor/handler mechanism, `Path<T>` (single capture or
   ordered tuple/struct for several captures), `PathTail`, `Query<T>` (wrapping `Result`), and
   `RouteInfo` are settled (D30, D32); shared domains register with `routes!` and layout modules
-  implement `LayoutOwner` manually for their read-only view (D43). Derive helpers for repeated
-  `FromRef`/`Extractor`/`LayoutOwner` projections remain deferred until real apps show the shape.
+  implement `LayoutOwner` manually for their read-only view (D43). Owned `View<Message>` outputs are
+  the default view form (D60); derive helpers for repeated `FromRef`/`Extractor`/`LayoutOwner`
+  projections and remaining lifetime-free projection ergonomics remain deferred until real apps show
+  the shape.
 - **View glue under `default-features = false`.** Generated `App::view` currently names the facade
   `Element` alias from `kit`, and the generated `HostedApp` implementation does the same; headless
   apps with `shared` but without `kit` cannot use that generated method. Decide whether to gate the

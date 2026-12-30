@@ -90,6 +90,15 @@ fn widgets_convert_into_kit_and_raw_iced_elements() {
             .focused_border_color(theme.palette.primary)
             .into();
 
+    let owned_input: View<Message, Renderer> =
+        text_input::<Message, Renderer>(&theme, "Your name", String::from("Ada"))
+            .on_input(Message::NameChanged)
+            .on_submit(Message::Submit)
+            .into();
+    let owned_view: View<Message, Renderer> =
+        column([owned_input, text(&theme, String::from("Owned")).into()]).into();
+    let _ = owned_view;
+
     let primary: Element<'_, Message, Renderer> = button(&theme, text(&theme, "Save"))
         .on_press(Message::Save)
         .padding(theme.spacing.sm)

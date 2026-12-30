@@ -191,13 +191,14 @@ mod app {
             M: From<Message> + Clone + 'a,
         {
             let theme = sundae::Theme::light();
-            let banner = format!("shell:{}:{}", layout.banner, session.is_signed_in());
-            let lead: sundae::Element<'a, M> = sundae::text(&theme, banner).into();
+            let status = format!("signed={}", session.is_signed_in());
+            let lead: sundae::Element<'a, M> = sundae::text(&theme, layout.banner.as_str()).into();
+            let status: sundae::Element<'a, M> = sundae::text(&theme, status).into();
             let action: sundae::Element<'a, M> =
                 sundae::button(&theme, sundae::text(&theme, "banner"))
                     .on_press(M::from(Message::SetBanner("from-view".to_owned())))
                     .into();
-            sundae::column([lead, action, outlet])
+            sundae::column([lead, status, action, outlet])
                 .spacing(theme.spacing.sm)
                 .into()
         }
@@ -211,7 +212,7 @@ mod app {
     }
 
     pub mod users {
-        use sundae::{Cmd, LayoutOwner};
+        use sundae::{Cmd, LayoutOwner, View};
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Layout {
@@ -266,14 +267,14 @@ mod app {
             Cmd::none()
         }
 
-        pub fn view<'a, M>(
-            layout: &'a Layout,
+        pub fn view<M>(
+            layout: &Layout,
             id: super::Path<super::UserId>,
             shell: super::Scope<'_, super::shell::Shell>,
-            outlet: sundae::Element<'a, M>,
-        ) -> sundae::Element<'a, M>
+            outlet: View<M>,
+        ) -> View<M>
         where
-            M: From<Message> + Clone + 'a,
+            M: From<Message> + Clone + 'static,
         {
             let theme = sundae::Theme::light();
             let heading = format!(
@@ -282,11 +283,10 @@ mod app {
                 id.get().0,
                 shell.view().banner()
             );
-            let lead: sundae::Element<'a, M> = sundae::text(&theme, heading).into();
-            let action: sundae::Element<'a, M> =
-                sundae::button(&theme, sundae::text(&theme, "refresh"))
-                    .on_press(M::from(Message::Refresh))
-                    .into();
+            let lead: View<M> = sundae::text(&theme, heading).into();
+            let action: View<M> = sundae::button(&theme, sundae::text(&theme, "refresh"))
+                .on_press(M::from(Message::Refresh))
+                .into();
             sundae::column([lead, action, outlet])
                 .spacing(theme.spacing.sm)
                 .into()
@@ -353,10 +353,7 @@ mod app {
             super::PathTail::parse("docs/a.md").expect("valid tail")
         }
 
-        pub fn view(
-            page: &Page,
-            session: super::session::View<'_>,
-        ) -> sundae::View<Message> {
+        pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
             let theme = sundae::Theme::light();
             let label = format!(
                 "home clicks={} signed={}",
@@ -405,10 +402,7 @@ mod app {
             Cmd::none()
         }
 
-        pub fn view(
-            page: &Page,
-            session: super::session::View<'_>,
-        ) -> sundae::View<Message> {
+        pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
             let _ = page;
             let theme = sundae::Theme::light();
             sundae::text(&theme, format!("admin signed={}", session.is_signed_in())).into()
@@ -454,10 +448,7 @@ mod app {
             Cmd::none()
         }
 
-        pub fn view(
-            page: &Page,
-            session: super::session::View<'_>,
-        ) -> sundae::View<Message> {
+        pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
             let theme = sundae::Theme::light();
             sundae::text(
                 &theme,

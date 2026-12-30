@@ -1,4 +1,4 @@
-use sundae::{Color, Element, Theme, button, text};
+use sundae::{Color, Element, Theme, View, button, text};
 
 #[derive(Clone)]
 enum Message {
@@ -14,4 +14,9 @@ fn facade_reexports_kit_tokens_and_widgets() {
         .on_press(Message::Save)
         .into();
     let _ = element;
+
+    let owned: View<Message> = button(&theme, text(&theme, "Save"))
+        .on_press(Message::Save)
+        .into();
+    let _ = owned;
 }

@@ -20,6 +20,13 @@ composition, focus, hover, and scrolling stays in iced. This split follows the E
 application data is owned by a reducer, while ephemeral interaction state that the platform manages
 stays with the platform widget.
 
+Kit widgets style themselves from copied theme tokens and own their content when given owned
+strings (`String`, `format!`, or `&'static str`), so ordinary views return the owned `View<Message>`
+alias with no lifetime annotations. `text_input` accepts owned or borrowed placeholder and value
+strings (`Cow`) and copies them into the widget, so cloning a page’s draft string is enough to keep
+the input element owned. Borrowed `Element<'a, Message>` values remain available when a view
+deliberately borrows shared or route data for one render.
+
 ## Typed styling
 
 Styling is expressed through Rust values and theme tokens rather than class strings:
