@@ -32,10 +32,16 @@ routes! {
 The module contract is intentional and checked at compile time. The `routes!` macro resolves
 lifecycle functions as sibling items of the page/layout/domain module named in the table (`overview::Page` implies `overview::init`, `overview::update`, `overview::view`, etc.) so each owner can declare its own extractor parameters. Missing items are normal Rust errors whose spans point at the module referenced in the route/domain declaration, wrong handler signatures use `#[diagnostic::on_unimplemented]` notes describing the expected shape, wrong view outputs report the non-element type in domain terms, and a layout without `LayoutOwner` names the missing trait and the layout type. The UI compile-fail suite covers these cases.
 
-Expansion generates `AppUpstream` (all layout and domain messages implementing `UpstreamTarget`,
-with innermost layouts ordered before shared domains), `SharedMessage` (one variant per declared
-domain), `AppMessage` (root UI wrappers plus instance-addressed page/layout task results and shared
-domain messages), and an `App` with:
+Expansion generates the closed types — `AppUpstream` (all layout and domain messages implementing
+`UpstreamTarget`, with innermost layouts ordered before shared domains), `SharedMessage` (one variant
+per declared domain), `AppMessage` (root UI wrappers plus instance-addressed page/layout task results
+and shared domain messages), and the state/message wrapper enums. It also emits a small
+`__SundaeAppSpec` adapter describing how those types initialize, update, view, and subscribe to
+their owners.
+
+The runtime state machine itself lives in `sundae-core` as a generic `Runtime<S: AppSpec>`, so it is
+compiled once rather than duplicated in every expansion. The generated `App` is a thin wrapper over
+that runtime and provides:
 
 - `App::new(shared)` and `App::visit(target)` for route matching, guard resolution, and mounting;
 - `App::update(message)` for one complete runtime turn (dispatch, upstream waves, navigation

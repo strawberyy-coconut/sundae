@@ -15,6 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+mod app;
 mod asset;
 mod capture;
 mod chain;
@@ -28,6 +29,11 @@ mod instances;
 mod runtime;
 mod tree;
 
+#[doc(hidden)]
+pub use app::{
+    AppContext, AppMessageParts, AppRoute, AppSpec, DomainContext, RootDispatch, RouteTable,
+    Runtime, UpstreamParts,
+};
 pub use asset::{Asset, AssetStrategy, Dimensions};
 pub use capture::parse_capture;
 pub use chain::{RouteChain, TransitionPlan, plan_transition};
