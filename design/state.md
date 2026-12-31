@@ -158,10 +158,10 @@ helper can be added only if repeated domain implementations show the same shape.
 
 ## Platform I/O is application code, not framework state
 
-Sundae supplies no capability traits or target-provided service environment (D62). HTTP clients,
+Sundae supplies no capability traits or host-provided service environment (D62). HTTP clients,
 storage, clocks, clipboard access, and other platform APIs are ordinary dependencies of the
-application, written against the crates that fit each target (`gloo`, `web-sys`, `ureq`, `arboard`,
-and similar). A cross-target app wraps them behind its own `cfg`-selected functions or a small
+application, written against the crates that fit each platform (`gloo`, `web-sys`, `ureq`, `arboard`,
+and similar). A cross-platform app wraps them behind its own `cfg`-selected functions or a small
 application-owned module and constructs tasks with `Cmd::task(Task::future(...))`.
 
 An observable result produced by platform I/O belongs in a state domain. The client that performs
@@ -183,9 +183,9 @@ compile the observer out.
 
 ## URL state is separate
 
-The current route is owned by the router and its history driver. It is not mirrored into app shared
+The current route is owned by the router and its `History` implementation. It is not mirrored into app shared
 state. Pages navigate by returning typed navigation intents; the router applies guards and updates
-the history driver.
+the `History` implementation.
 
 When both URL and app state must change, the app coordinates them as an ordered command. Shared
 messages are applied before navigation is resolved, so a guard observes the updated state. A page
@@ -207,5 +207,5 @@ does not mutate the history directly.
 
 Each domain and layout reducer is testable in isolation. Page and layout views can be rendered by
 constructing the extractor values they ask for, such as borrowed view fakes and scope handles. At
-the app level, a memory history driver and test-owned async channels allow an integration test to drive
+the app level, `MemoryHistory` and test-owned async channels allow an integration test to drive
 messages, inspect shared and layout state, and assert on rendered output without globals.

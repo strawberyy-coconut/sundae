@@ -1,7 +1,7 @@
 //! A custom iced host for Field Notes.
 //!
 //! This launcher uses no delivery crate: it owns the iced application loop and
-//! a hand-written history driver, showing the `sundae` library in a plain iced
+//! a hand-written `History` implementation, showing the `sundae` library in a plain iced
 //! main. The `native` and `web` launchers in this workspace use the downstream
 //! targets instead.
 
@@ -10,7 +10,7 @@ mod history;
 use field_notes_app::routes;
 use history::SessionHistory;
 use iced::{Element, Subscription, Task};
-use sundae::{Driver, HostedApp, RuntimeApp};
+use sundae::{History, HostedApp, RuntimeApp};
 
 struct State {
     app: routes::App,

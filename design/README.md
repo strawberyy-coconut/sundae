@@ -1,15 +1,17 @@
 # Sundae design
 
 > Status: early implementation · Reworked 2026-12-31: `sundae` is the routing and state library
-> for iced, and delivery targets plus the CLI are a downstream metaframework that consumes only the
+> for iced, and delivery drivers plus the CLI are a downstream metaframework that consumes only the
 > public facade (D69). Assets are removed from the library and metaframework (D70); `HostedApp` is
-> the asset-free host contract that stays in the library (D71). Earlier milestone notes that
-> referenced `sundae-kit`, capability providers, assets, hooks, or a dev server are superseded.
+> the asset-free host contract that stays in the library (D71). Terminology settled in D72: the
+> platform delivery crates are **drivers** (`Driver` is the delivery contract trait) and the
+> navigation boundary inside the library is **`History`**. Earlier milestone notes that referenced
+> `sundae-kit`, capability providers, assets, hooks, or a dev server are superseded.
 
 Sundae is an Elm-style routing and state library for [iced](https://github.com/iced-rs/iced): typed
 pages and layouts, an explicit route tree, app-owned shared state, commands, extractors, guards,
-and a history `Driver` boundary. A separate downstream metaframework hosts and bundles Sundae apps
-for native and web.
+and a history `History` boundary. A separate downstream metaframework hosts and bundles Sundae apps
+through platform drivers for native and web.
 
 The core is an Elm application: one owner per piece of state, messages that describe what happened,
 and effects represented as tasks rather than hidden mutation. Sundae keeps that model across pages,
@@ -28,11 +30,11 @@ persistent layouts, and application-wide state.
 | [Pages](pages.md) | The page contract and page lifecycle |
 | [Diagnostics](diagnostics.md) | Build-time validation and readable failures |
 | [Crates](crates.md) | Crate boundaries, names, and dependency direction |
-| [Delivery targets](delivery/targets.md) | The downstream target contract and CLI |
-| [Native target](delivery/native.md) | Native host and bundle target |
-| [Web target](delivery/web.md) | wasm host and web bundle target |
+| [Delivery drivers](delivery/drivers.md) | The downstream driver contract and CLI |
+| [Native driver](delivery/native.md) | Native host and bundle driver |
+| [Web driver](delivery/web.md) | wasm host and web bundle driver |
 | [Decisions](decisions.md) | Settled calls and where their rationale lives |
-| [Hot reload](hot-reload.md) | Future target-independent hot-reload principle (not CLI or target-contract logic) |
+| [Hot reload](hot-reload.md) | Future driver-independent hot-reload principle (not CLI or driver-contract logic) |
 | [Open questions](open-questions.md) | Unresolved choices and prototype risks, grouped by area |
 | [Policy](policy.md) | iced pinning, Rust support, license, and contribution policy |
 | [Roadmap](roadmap.md) | Current state and suggested next work |
@@ -56,7 +58,7 @@ App
 iced widgets and runtime
         │
         ▼
-host loop (application-owned or supplied by a downstream target)
+host loop (application-owned, or supplied by a downstream driver)
 ```
 
 The route tree is also the layout tree and the state-ownership tree. A layout is an explicit block in
@@ -82,10 +84,11 @@ segments and captures without creating runtime instances.
   layouts or shared domains, and at most one navigation intent.
 - **Domain** — an independent Elm reducer inside app shared state, such as session, settings, or a
   user cache.
-- **Driver** — the platform history boundary: an interface implemented by hosts (native window
-  history, browser history, or a test stack). The library owns the trait and `MemoryDriver`; real
-  platform drivers live in the downstream metaframework or application hosts.
+- **History** — the platform history boundary inside the library: the `History` trait implemented by
+  hosts (native window history, browser history, or a test stack). The library owns the trait and
+  `MemoryHistory`; real platform implementations live in drivers or application hosts.
 - **HostedApp** — the library's asset-free contract for an app that a host loop can create, visit,
   update, and render. Generated `routes!` apps implement it; hosts drive it.
-- **Target** — a downstream metaframework crate that owns delivery: compiling an application and
-  producing a bundle folder. Targets never define routing or state semantics.
+- **Driver** — a downstream metaframework crate that owns delivery: hosting an app and compiling it
+  into a bundle folder. Drivers implement the `Driver` contract and never define routing or state
+  semantics. A custom driver is an application-owned host loop such as `examples/field-notes/iced`.

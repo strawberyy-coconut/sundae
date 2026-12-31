@@ -170,8 +170,8 @@ fn reversed_paths_match_the_same_route() {
 }
 
 #[test]
-fn router_is_usable_through_a_trait_object_driver_like_api() {
-    // Keep the API object-safe friendly for later driver/glue wrappers.
+fn router_is_usable_through_a_trait_object_history_like_api() {
+    // Keep the API object-safe friendly for later history/glue wrappers.
     let mut router = Router::<u32>::new();
     router.insert(&pattern("/"), 1).unwrap();
     fn lookup(router: &Router<u32>, target: &str) -> Option<u32> {

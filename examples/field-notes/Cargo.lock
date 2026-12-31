@@ -567,7 +567,7 @@ version = "0.1.0"
 dependencies = [
  "field-notes-app",
  "sundae",
- "sundae-vanilla-target",
+ "sundae-vanilla-driver",
 ]
 
 [[package]]
@@ -575,7 +575,7 @@ name = "field-notes-web"
 version = "0.1.0"
 dependencies = [
  "field-notes-app",
- "sundae-web-target",
+ "sundae-web-driver",
  "wasm-bindgen",
 ]
 
@@ -2434,6 +2434,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sundae-driver"
+version = "0.1.0"
+
+[[package]]
 name = "sundae-macros"
 version = "0.1.0"
 dependencies = [
@@ -2452,28 +2456,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "sundae-target"
-version = "0.1.0"
-
-[[package]]
-name = "sundae-vanilla-target"
+name = "sundae-vanilla-driver"
 version = "0.1.0"
 dependencies = [
  "iced",
  "serde",
  "sundae",
- "sundae-target",
+ "sundae-driver",
  "toml",
 ]
 
 [[package]]
-name = "sundae-web-target"
+name = "sundae-web-driver"
 version = "0.1.0"
 dependencies = [
  "iced",
  "js-sys",
  "sundae",
- "sundae-target",
+ "sundae-driver",
  "toml",
  "wasm-bindgen",
 ]

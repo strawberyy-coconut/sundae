@@ -14,27 +14,27 @@ The library is implemented and tested:
 - `routes!` route table macro with compile-fail coverage and generated runtime/view/subscription glue.
 - Layouts, extractors (`FromRef`, `Scope`, `Path<T>`, `PathTail`, `Query<T>`, `RouteInfo`), guards,
   shared domains, and owner-scoped commands.
-- `Driver`/`HistoryAction`/`HistoryEvent`/`MemoryDriver`, `HostedApp`, `RuntimeApp`, and iced
+- `History`/`HistoryAction`/`HistoryEvent`/`MemoryHistory`, `HostedApp`, `RuntimeApp`, and iced
   `Task`/`Subscription` plumbing.
 - `examples/field-notes/iced`: a custom iced host depending on `field-notes-app`, `sundae`, and
   `iced`, with no delivery crate in its tree.
 
 The downstream metaframework is implemented and tested:
 
-- `sundae-target`: dependency-free `Target` contract (`name`, `compile_target`, `validate`,
+- `sundae-driver`: dependency-free `Driver` contract (`name`, `compile_target`, `validate`,
   `bundle`), `BundleRequest`, `BundleArtifacts`, `Profile`, `Logger`.
-- `sundae-vanilla-target`: `NativeDriver`, iced window hosting, `run_app`/`WindowConfig`, headless
+- `sundae-vanilla-driver`: `NativeHistory`, iced window hosting, `run_app`/`WindowConfig`, headless
   route check, and executable bundle output.
-- `sundae-web-target`: `WebDriver`/browser history, wasm iced WebGL hosting, `run_app`, wasm compile,
+- `sundae-web-driver`: `WebDriver`, `WebHistory`/browser history backends, wasm iced WebGL hosting, `run_app`, wasm compile,
   wasm-bindgen staging with raw-wasm fallback, and atomic static bundle assembly.
-- `sundae-cli`: `TargetRegistry`/`execute`/`run_and_print` library plus thin `sundae` binary with
-  `bundle`, `targets`, help, and version.
+- `sundae-cli`: `DriverRegistry`/`execute`/`run_and_print` library plus thin `sundae` binary with
+  `bundle`, `drivers`, help, and version.
 - `examples/field-notes` split into `app`, `iced`, `native`, and `web`, with the shared app crate
   depending only on `sundae`.
 
 Removed and not planned to return inside the library: `sundae-kit`, platform capability traits and
-providers, the `sundae-build` hook engine, `sundae.toml` and target config tables, asset macros and
-strategies, the dev server/supervisor, and the external target process protocol (D61–D71).
+providers, the `sundae-build` hook engine, `sundae.toml` and driver config tables, asset macros and
+strategies, the dev server/supervisor, and the external driver process protocol (D61–D72).
 
 ## 1. Library API audit
 
@@ -45,16 +45,16 @@ strategies, the dev server/supervisor, and the external target process protocol 
 - Add compile-fail coverage for the asset-free extractor set and the simplified `HostedApp::create`
   signature.
 - Keep the facade description and rustdoc free of metaframework language: `sundae` is a library for
-  iced; targets are downstream.
+  iced; drivers are downstream.
 
 ## 2. Metaframework ergonomics
 
-- Decide whether a downstream umbrella crate is warranted now that `field-notes` depends on a target
+- Decide whether a downstream umbrella crate is warranted now that `field-notes` depends on a driver
   crate directly.
-- Add a minimal third-party target fixture (a `Target` implemented outside the workspace and
+- Add a minimal third-party driver fixture (a `Driver` implemented outside the workspace and
   registered through `sundae-cli`'s library API) to prove the contract is usable without the built-in
-  targets.
-- Revisit whether `NativeTarget::bundle` stays as a target once it only invokes Cargo and copies the
+  drivers.
+- Revisit whether `VanillaDriver::bundle` stays as a driver once it only invokes Cargo and copies the
   executable.
 - Keep wasm-bindgen staging and browser smoke coverage (`scripts/browser-smoke.py`) in CI when
   browser tooling is present; verify the raw-wasm fallback warning path.
@@ -72,20 +72,20 @@ Take these only after real applications show the need; each needs a written deci
 
 ## 4. Hot reload and delivery future work
 
-- Hot reload remains a standalone, target-independent design ([Hot reload](hot-reload.md)); the CLI
-  does not own it and the target contract does not include it.
+- Hot reload remains a standalone, driver-independent design ([Hot reload](hot-reload.md)); the CLI
+  does not own it and the driver contract does not include it.
 - Any development loop, static-file serving convention, or asset tooling for web apps belongs to
-  applications, downstream targets, or companion tools. If asset bundling ever returns as a
+  applications, downstream drivers, or companion tools. If asset bundling ever returns as a
   metaframework feature, it needs a real downstream delivery pipeline rather than a library
   abstraction (D70).
-- Deployment, installers, and mobile/embedded targets remain out of scope until local bundles are
+- Deployment, installers, and mobile/embedded drivers remain out of scope until local bundles are
   solid.
 
 ## Cross-cutting gates
 
-- `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all
+- `cargo test --workspace`, `cargo clippy --workspace --all-drivers -- -D warnings`, `cargo fmt --all
   --check`, and `./scripts/check-deps.sh`.
-- Field Notes app crate depends only on `sundae`; its custom iced launcher builds with no target or
+- Field Notes app crate depends only on `sundae`; its custom iced launcher builds with no driver or
   CLI crate in its dependency tree.
 - Native headless route check, vanilla bundle, web bundle, and browser smoke when Chromium is
   available.

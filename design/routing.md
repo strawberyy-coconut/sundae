@@ -125,7 +125,7 @@ when the tree is expanded, not resolved by declaration order.
 
 Query strings and fragments are not part of route identity. They do not select a different page or
 remount a layout. The raw query and fragment are route context and are preserved on navigation
-unless the target explicitly supplies new ones. A typed `Query<T>` extractor is built from serde
+unless the host explicitly supplies new ones. A typed `Query<T>` extractor is built from serde
 with a URL-form codec and returns a `Result`; a parse failure is ordinary page data, not a route
 miss. Query data belongs to the current location, not to app shared state.
 
@@ -182,13 +182,13 @@ Matching is performed from the generated table rather than by a user-supplied re
 does not resolve to a leaf page produces the app’s not-found state. The root layout may wrap
 not-found output, but layout nodes that did not match a page are not instantiated.
 
-## History and the Driver
+## History and the History trait
 
-Navigation state is owned by the router. Platform history is hidden behind the `Driver` trait that
+Navigation state is owned by the router. Platform history is hidden behind the `History` trait that
 the library defines and a host implements:
 
 ```rust
-pub trait Driver {
+pub trait History {
     fn current_path(&self) -> String;
     fn push(&mut self, path: &str);
     fn replace(&mut self, path: &str);
@@ -197,32 +197,31 @@ pub trait Driver {
 }
 ```
 
-- `MemoryDriver` is the library's in-memory implementation with explicit inspection, used in tests
-  and as the basis for `NativeDriver` in the downstream native target.
-- The **web driver** (`WebDriver` in the downstream web target, or an application-provided
-  equivalent) reads the browser location, calls `history.pushState` and `replaceState`, and turns
-  `popstate` into external history events.
-- The **native driver** keeps a path stack and cursor, with an optional deep-link source for the
-  initial entry. Back and forward move the cursor and emit the same event type.
+- `MemoryHistory` is the library's in-memory implementation with explicit inspection, used in tests
+  and as the basis for `NativeHistory` in the downstream native driver.
+- `WebHistory` in the downstream web driver (or an application-provided equivalent) reads the
+  browser location, calls `history.pushState` and `replaceState`, and turns `popstate` into
+  external history events.
+- `NativeHistory` keeps a path stack and cursor, with an optional deep-link source for the initial
+  entry. Back and forward move the cursor and emit the same event type.
 
-`Driver` answers only “where is the location?” and “change the recorded location.” Events are not a
-trait method: drivers expose their own event queue (`MemoryDriver::take_events`), and the host folds
-each `HistoryEvent` back into the app through `HostedApp::handle_history_event`.
-
-The driver answers only “where is the location?” and “change the recorded location.” It does not
-parse routes, construct page state, or decide whether navigation is allowed.
+`History` answers only “where is the location?” and “change the recorded location.” Events are not
+a trait method: implementations expose their own event queue (`MemoryHistory::take_events`), and
+the host folds each `HistoryEvent` back into the app through
+`HostedApp::handle_history_event`. The `History` implementation does not parse routes, construct
+page state, or decide whether navigation is allowed.
 
 A page or layout requests navigation through a typed `Nav` intent returned in a command:
 
 - `Push(route)` adds a history entry;
 - `Replace(route)` replaces the current entry;
-- `Back` and `Forward` ask the driver to move and wait for the resulting history event;
+- `Back` and `Forward` ask the `History` implementation to move and wait for the resulting history event;
 - `None` does nothing.
 
 Commands carry at most one navigation intent. Across a synchronous ancestor-message drain, at most
 one intent may be produced; a second distinct intent is a programming error handled as described in
 [Runtime](runtime.md). The router resolves the target location, evaluates guards with current state,
-and only then updates the driver and the active tree. Browser-initiated history changes and link
+and only then updates the history and the active tree. Browser-initiated history changes and link
 activations enter through the same resolution path. A redirect is a replace, so it does not leave
 the denied location in the back stack.
 

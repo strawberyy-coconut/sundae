@@ -10,7 +10,7 @@ A version range is not claimed until CI exercises every version in that range. R
 and widget traits change between iced releases, so upgrading iced is an explicit Sundae release
 change with the affected integration tested.
 
-The current design targets iced 0.14. The pin belongs in the workspace dependency and in the
+The current design drivers iced 0.14. The pin belongs in the workspace dependency and in the
 published compatibility statement.
 
 ## Library and metaframework versions
@@ -25,13 +25,13 @@ Sundae’s MSRV follows the MSRV of its pinned iced release. CI tests the MSRV a
 A higher MSRV is raised only with a Sundae release note explaining the iced or dependency change
 that requires it.
 
-Supported compilation targets for the first version:
+Supported compilation drivers for the first version:
 
 - native hosts on Linux, macOS, and Windows as supported by the pinned iced stack;
-- `wasm32-unknown-unknown` for the web target.
+- `wasm32-unknown-unknown` for the web driver.
 
-Mobile, embedded, and other targets can be built on the downstream target contract but are not part
-of the supported matrix until a target implements and tests them.
+Mobile, embedded, and other drivers can be built on the downstream driver contract but are not part
+of the supported matrix until a driver implements and tests them.
 
 ## License and contributions
 

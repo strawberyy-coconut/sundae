@@ -4,11 +4,11 @@ members = [
     "crates/sundae",
     "crates/sundae-cli",
     "crates/sundae-core",
+    "crates/sundae-driver",
+    "crates/sundae-drivers/vanilla",
+    "crates/sundae-drivers/web",
     "crates/sundae-macros",
     "crates/sundae-routing",
-    "crates/sundae-target",
-    "crates/sundae-targets/vanilla",
-    "crates/sundae-targets/web",
 ]
 
 [workspace.package]
@@ -32,10 +32,10 @@ serde_json = "1"
 sundae = { path = "crates/sundae" }
 sundae-core = { path = "crates/sundae-core" }
 sundae-macros = { path = "crates/sundae-macros" }
-sundae-vanilla-target = { path = "crates/sundae-targets/vanilla" }
+sundae-driver = { path = "crates/sundae-driver" }
+sundae-vanilla-driver = { path = "crates/sundae-drivers/vanilla" }
+sundae-web-driver = { path = "crates/sundae-drivers/web" }
 sundae-routing = { path = "crates/sundae-routing" }
-sundae-target = { path = "crates/sundae-target" }
-sundae-web-target = { path = "crates/sundae-targets/web" }
 syn = { version = "2", features = ["full", "extra-traits"] }
 toml = "0.8"
 trybuild = "1"

@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::Deserialize;
 use sundae::{
-    Cmd, Driver, HistoryAction, MemoryDriver, Path, PathTail, Query, RouteInfo, Scope, Task,
+    Cmd, History, HistoryAction, MemoryHistory, Path, PathTail, Query, RouteInfo, Scope, Task,
     UpstreamTarget, run_turn,
 };
 
@@ -1176,38 +1176,39 @@ fn bare_shared_app_without_layouts_or_domains_generates_and_runs() {
 #[test]
 fn generated_app_flushes_resolved_history_actions_and_handles_back_forward_events() {
     let mut app = App::new(Shared::default());
-    let mut driver = MemoryDriver::new("/");
-    app.visit(&driver.current_path()).unwrap();
+    let mut history = MemoryHistory::new("/");
+    app.visit(&history.current_path()).unwrap();
 
-    app.update_with_driver(
-        &mut driver,
+    app.update_with_history(
+        &mut history,
         SharedMessage::Session(session::Message::SignIn(7)),
     )
     .unwrap();
     assert!(app.pending_history_action().is_none());
-    assert_eq!(driver.current_path(), "/");
+    assert_eq!(history.current_path(), "/");
 
-    app.update_with_driver(&mut driver, open_posts_message(7))
+    app.update_with_history(&mut history, open_posts_message(7))
         .unwrap();
-    assert_eq!(driver.current_path(), "/users/7/posts");
-    assert_eq!(driver.entries(), ["/", "/users/7/posts"]);
+    assert_eq!(history.current_path(), "/users/7/posts");
+    assert_eq!(history.entries(), ["/", "/users/7/posts"]);
     assert!(app.pending_history_action().is_none());
 
-    // Back/Forward ask the driver to move; state changes only when the
+    // Back/Forward ask the history to move; state changes only when the
     // resulting history event is delivered.
-    app.update_with_driver(&mut driver, back_message()).unwrap();
-    assert_eq!(driver.cursor(), 0);
+    app.update_with_history(&mut history, back_message())
+        .unwrap();
+    assert_eq!(history.cursor(), 0);
     assert_eq!(app.route(), Some(&Route::UserPostsPage { id: UserId(7) }));
-    let events = driver.take_events();
+    let events = history.take_events();
     assert_eq!(events.len(), 1);
     app.handle_history_event(&events[0]);
     assert_eq!(app.route(), Some(&Route::HomePage));
     assert_eq!(app.location().as_deref(), Some("/"));
 
-    app.update_with_driver(&mut driver, forward_message())
+    app.update_with_history(&mut history, forward_message())
         .unwrap();
-    assert_eq!(driver.cursor(), 1);
-    let events = driver.take_events();
+    assert_eq!(history.cursor(), 1);
+    let events = history.take_events();
     assert_eq!(events.len(), 1);
     app.handle_history_event(&events[0]);
     assert_eq!(app.route(), Some(&Route::UserPostsPage { id: UserId(7) }));
@@ -1217,20 +1218,20 @@ fn generated_app_flushes_resolved_history_actions_and_handles_back_forward_event
 #[test]
 fn generated_app_replaces_history_for_guard_redirects_and_exposes_pending_action() {
     let mut app = App::new(Shared::default());
-    let mut driver = MemoryDriver::new("/");
+    let mut history = MemoryHistory::new("/");
     app.visit("/").unwrap();
 
     // Opening /admin while signed out redirects to /login as a replace, so
     // the denied location never enters the history stack.
-    app.update_with_driver(&mut driver, open_admin_without_signin_message())
+    app.update_with_history(&mut history, open_admin_without_signin_message())
         .unwrap();
     assert_eq!(app.route(), Some(&Route::LoginPage));
-    assert_eq!(driver.entries(), ["/login"]);
-    assert_eq!(driver.cursor(), 0);
+    assert_eq!(history.entries(), ["/login"]);
+    assert_eq!(history.cursor(), 0);
 
     // A plain update records the action for an explicit flush.
-    app.update_with_driver(
-        &mut driver,
+    app.update_with_history(
+        &mut history,
         SharedMessage::Session(session::Message::SignIn(3)),
     )
     .unwrap();
@@ -1244,40 +1245,40 @@ fn generated_app_replaces_history_for_guard_redirects_and_exposes_pending_action
         app.pending_history_action(),
         Some(&HistoryAction::Push("/admin".to_owned()))
     );
-    assert_eq!(driver.entries(), ["/login"]);
-    app.flush_history(&mut driver);
-    assert_eq!(driver.current_path(), "/admin");
-    assert_eq!(driver.entries(), ["/login", "/admin"]);
+    assert_eq!(history.entries(), ["/login"]);
+    app.flush_history(&mut history);
+    assert_eq!(history.current_path(), "/admin");
+    assert_eq!(history.entries(), ["/login", "/admin"]);
     assert!(app.pending_history_action().is_none());
 }
 
 #[test]
-fn generated_app_navigate_activates_links_through_guards_before_updating_driver() {
+fn generated_app_navigate_activates_links_through_guards_before_updating_history() {
     let mut app = App::new(Shared::default());
-    let mut driver = MemoryDriver::new("/");
+    let mut history = MemoryHistory::new("/");
     app.visit("/").unwrap();
 
-    app.navigate(&mut driver, "/admin").unwrap();
+    app.navigate(&mut history, "/admin").unwrap();
     assert_eq!(app.route(), Some(&Route::LoginPage));
-    assert_eq!(driver.entries(), ["/login"]);
-    assert_eq!(driver.cursor(), 0);
+    assert_eq!(history.entries(), ["/login"]);
+    assert_eq!(history.cursor(), 0);
 
-    app.update_with_driver(
-        &mut driver,
+    app.update_with_history(
+        &mut history,
         SharedMessage::Session(session::Message::SignIn(7)),
     )
     .unwrap();
-    app.navigate(&mut driver, "/users/7/posts?tab=posts#top")
+    app.navigate(&mut history, "/users/7/posts?tab=posts#top")
         .unwrap();
     assert_eq!(app.route(), Some(&Route::UserPostsPage { id: UserId(7) }));
-    assert_eq!(driver.current_path(), "/users/7/posts?tab=posts#top");
-    assert_eq!(driver.entries().len(), 2);
+    assert_eq!(history.current_path(), "/users/7/posts?tab=posts#top");
+    assert_eq!(history.entries().len(), 2);
 
-    // Unknown targets still move the driver to the normalized location and
+    // Unknown targets still move the history to the normalized location and
     // resolve the app to not-found.
-    assert!(app.navigate(&mut driver, "/missing").is_err());
+    assert!(app.navigate(&mut history, "/missing").is_err());
     assert!(app.route().is_none());
-    assert_eq!(driver.current_path(), "/missing");
+    assert_eq!(history.current_path(), "/missing");
 }
 
 #[test]
@@ -1317,8 +1318,8 @@ fn generated_app_implements_hosted_app_lifecycle() {
     let (_task, _subscriptions) = effects.into_parts();
     assert_eq!(app.page_home_page().unwrap().clicks, 1);
 
-    let mut driver = MemoryDriver::new("/");
-    <App as sundae::HostedApp>::flush_history(&mut app, &mut driver);
+    let mut history = MemoryHistory::new("/");
+    <App as sundae::HostedApp>::flush_history(&mut app, &mut history);
     <App as sundae::HostedApp>::handle_history_event(
         &mut app,
         &sundae::HistoryEvent {

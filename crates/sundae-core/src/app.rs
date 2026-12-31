@@ -17,7 +17,7 @@ use crate::runtime::{
     HostedApp, RuntimeApp, TurnEffects, WaveLimitExceeded, run_turn, settle_init_effects,
 };
 use crate::{
-    Cmd, Driver, Guard, GuardResolution, HasLayout, HistoryAction, HistoryEvent, InstanceId,
+    Cmd, Guard, GuardResolution, HasLayout, History, HistoryAction, HistoryEvent, InstanceId,
     InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, OwnerMessage, RouteChain, UpstreamTarget,
     plan_transition, resolve_guards,
 };
@@ -427,16 +427,16 @@ impl<S: AppSpec> Runtime<S> {
         self.pending_history.take()
     }
 
-    /// Apply any pending resolved history operation to `driver`.
-    pub fn flush_history(&mut self, driver: &mut impl Driver) {
+    /// Apply any pending resolved history operation to `history`.
+    pub fn flush_history(&mut self, history: &mut impl History) {
         if let Some(action) = self.pending_history.take() {
-            apply_history(driver, action);
+            apply_history(history, action);
         }
     }
 
     /// Resolve a location path (with optional query/fragment), guards, and
     /// mount state. This is the path for startup and external history events:
-    /// the driver already points at `target`, so no driver operation is
+    /// the history already points at `target`, so no history operation is
     /// recorded.
     pub fn visit(&mut self, target: &str) -> Result<(), MatchError> {
         self.pending_history = None;
@@ -468,7 +468,7 @@ impl<S: AppSpec> Runtime<S> {
 
     /// Activate a link target: resolve guards first, then push the final
     /// location or replace it when a guard redirected.
-    pub fn navigate(&mut self, driver: &mut impl Driver, target: &str) -> Result<(), MatchError> {
+    pub fn navigate(&mut self, history: &mut impl History, target: &str) -> Result<(), MatchError> {
         self.pending_history = None;
         let split = split_target(target);
         let query = split.query.unwrap_or("").to_owned();
@@ -494,7 +494,7 @@ impl<S: AppSpec> Runtime<S> {
                 } else {
                     HistoryAction::Push(initial_location)
                 };
-                apply_history(driver, action);
+                apply_history(history, action);
                 Ok(())
             }
             Err(error) => {
@@ -503,7 +503,7 @@ impl<S: AppSpec> Runtime<S> {
                 if let Ok(path) = normalize_path(split.path) {
                     let location =
                         format_location(&path, split.query.unwrap_or(""), split.fragment);
-                    apply_history(driver, HistoryAction::Push(location));
+                    apply_history(history, HistoryAction::Push(location));
                 }
                 Err(error)
             }
@@ -528,14 +528,14 @@ impl<S: AppSpec> Runtime<S> {
     }
 
     /// Run one complete turn and immediately apply its resolved history
-    /// operation to `driver`.
-    pub fn update_with_driver(
+    /// operation to `history`.
+    pub fn update_with_history(
         &mut self,
-        driver: &mut impl Driver,
+        history: &mut impl History,
         message: impl Into<AppMessageOf<S>>,
     ) -> Result<TurnEffects<AppMessageOf<S>>, WaveLimitExceeded> {
         let effects = self.update(message)?;
-        self.flush_history(driver);
+        self.flush_history(history);
         Ok(effects)
     }
 
@@ -990,8 +990,8 @@ impl<S: AppSpec> HostedApp for Runtime<S> {
         Runtime::update(self, message)
     }
 
-    fn flush_history(&mut self, driver: &mut impl Driver) {
-        Runtime::flush_history(self, driver);
+    fn flush_history(&mut self, history: &mut impl History) {
+        Runtime::flush_history(self, history);
     }
 
     fn view(&self) -> Option<S::View<'_>> {
@@ -1111,8 +1111,8 @@ impl<T: AppHandle> HostedApp for T {
         Runtime::update(&mut **self, message)
     }
 
-    fn flush_history(&mut self, driver: &mut impl Driver) {
-        Runtime::flush_history(&mut **self, driver);
+    fn flush_history(&mut self, history: &mut impl History) {
+        Runtime::flush_history(&mut **self, history);
     }
 
     fn view(&self) -> Option<Self::View<'_>> {
@@ -1133,11 +1133,11 @@ fn format_location(path: &str, query: &str, fragment: Option<&str>) -> String {
     location
 }
 
-fn apply_history<D: Driver>(driver: &mut D, action: HistoryAction) {
+fn apply_history<D: History>(history: &mut D, action: HistoryAction) {
     match action {
-        HistoryAction::Push(location) => driver.push(&location),
-        HistoryAction::Replace(location) => driver.replace(&location),
-        HistoryAction::Back => driver.back(),
-        HistoryAction::Forward => driver.forward(),
+        HistoryAction::Push(location) => history.push(&location),
+        HistoryAction::Replace(location) => history.replace(&location),
+        HistoryAction::Back => history.back(),
+        HistoryAction::Forward => history.forward(),
     }
 }

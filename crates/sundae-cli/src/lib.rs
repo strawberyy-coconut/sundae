@@ -1,15 +1,15 @@
-//! Target-agnostic Sundae bundle tool.
+//! Driver-agnostic Sundae bundle tool.
 //!
 //! This crate is both a library and the `sundae` binary. The library owns
-//! argument parsing, target registration ([`TargetRegistry`]), dispatch
+//! argument parsing, driver registration ([`DriverRegistry`]), dispatch
 //! ([`execute`]), and report printing; it never imports or names a concrete
-//! target and never runs applications, servers, or watchers. Callers register
-//! the [`Target`] implementations they link (the `sundae` bin registers the
-//! built-in native and web targets).
+//! driver and never runs applications, servers, or watchers. Callers register
+//! the [`Driver`] implementations they link (the `sundae` bin registers the
+//! built-in native and web drivers).
 //!
 //! Commands:
-//! - `sundae bundle [--target <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>]`
-//! - `sundae targets`
+//! - `sundae bundle [--driver <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>]`
+//! - `sundae drivers`
 //! - `sundae --help` / `sundae --version`
 
 #![forbid(unsafe_code)]
@@ -18,8 +18,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use sundae_target::{
-    BundleArtifacts, BundleRequest, CompileTargetRequirement, Logger, Profile, Target, TargetError,
+use sundae_driver::{
+    BundleArtifacts, BundleRequest, CompileTargetRequirement, Driver, DriverError, Logger, Profile,
     validate_compile_target,
 };
 
@@ -68,8 +68,8 @@ impl fmt::Display for CliError {
 
 impl std::error::Error for CliError {}
 
-impl From<TargetError> for CliError {
-    fn from(error: TargetError) -> Self {
+impl From<DriverError> for CliError {
+    fn from(error: DriverError) -> Self {
         let mut cli = Self::new(error.message());
         if let Some(help) = error.help_text() {
             cli = cli.with_help(help);
@@ -78,54 +78,54 @@ impl From<TargetError> for CliError {
     }
 }
 
-/// A registry of targets available to the CLI.
+/// A registry of drivers available to the CLI.
 ///
-/// Built-in and third-party targets are registered by the caller; the generic
-/// library code never imports a concrete target.
+/// Built-in and third-party drivers are registered by the caller; the generic
+/// library code never imports a concrete driver.
 #[derive(Default)]
-pub struct TargetRegistry {
-    targets: Vec<Box<dyn Target>>,
+pub struct DriverRegistry {
+    drivers: Vec<Box<dyn Driver>>,
 }
 
-impl TargetRegistry {
+impl DriverRegistry {
     /// Create an empty registry.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Register a target implementation.
-    pub fn register(&mut self, target: Box<dyn Target>) {
-        self.targets
-            .retain(|existing| existing.name() != target.name());
-        self.targets.push(target);
+    /// Register a driver implementation.
+    pub fn register(&mut self, driver: Box<dyn Driver>) {
+        self.drivers
+            .retain(|existing| existing.name() != driver.name());
+        self.drivers.push(driver);
     }
 
-    /// Look up a target by name.
-    pub fn get(&self, name: &str) -> Option<&dyn Target> {
-        self.targets
+    /// Look up a driver by name.
+    pub fn get(&self, name: &str) -> Option<&dyn Driver> {
+        self.drivers
             .iter()
-            .find(|target| target.name() == name)
+            .find(|driver| driver.name() == name)
             .map(Box::as_ref)
     }
 
-    /// Registered target names in registration order.
+    /// Registered driver names in registration order.
     pub fn names(&self) -> Vec<&'static str> {
-        self.targets.iter().map(|target| target.name()).collect()
+        self.drivers.iter().map(|driver| driver.name()).collect()
     }
 
-    /// Number of registered targets.
+    /// Number of registered drivers.
     pub fn len(&self) -> usize {
-        self.targets.len()
+        self.drivers.len()
     }
 
     /// Whether the registry is empty.
     pub fn is_empty(&self) -> bool {
-        self.targets.is_empty()
+        self.drivers.is_empty()
     }
 
-    fn only(&self) -> Option<&dyn Target> {
-        if self.targets.len() == 1 {
-            self.targets.first().map(Box::as_ref)
+    fn only(&self) -> Option<&dyn Driver> {
+        if self.drivers.len() == 1 {
+            self.drivers.first().map(Box::as_ref)
         } else {
             None
         }
@@ -135,13 +135,13 @@ impl TargetRegistry {
 /// A successful bundle report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BundleReport {
-    /// Selected target name.
-    pub target: String,
+    /// Selected driver name.
+    pub driver: String,
     /// Requested profile.
     pub profile: Profile,
-    /// Artifacts reported by the target.
+    /// Artifacts reported by the driver.
     pub artifacts: BundleArtifacts,
-    /// Log messages emitted by the target.
+    /// Log messages emitted by the driver.
     pub logs: Vec<String>,
 }
 
@@ -152,14 +152,14 @@ pub enum Execution {
     Help(String),
     /// Version text.
     Version(String),
-    /// Registered target names.
-    Targets(Vec<&'static str>),
+    /// Registered driver names.
+    Drivers(Vec<&'static str>),
     /// A completed bundle.
     Bundle(BundleReport),
 }
 
 /// Execute CLI arguments against a caller-provided registry.
-pub fn execute(args: &[String], registry: &TargetRegistry) -> Result<Execution, CliError> {
+pub fn execute(args: &[String], registry: &DriverRegistry) -> Result<Execution, CliError> {
     let Some(command) = args.first() else {
         return Ok(Execution::Help(help_text()));
     };
@@ -169,11 +169,11 @@ pub fn execute(args: &[String], registry: &TargetRegistry) -> Result<Execution, 
             "sundae {}",
             env!("CARGO_PKG_VERSION")
         ))),
-        "targets" => {
+        "drivers" => {
             if args.len() > 1 {
-                return Err(CliError::new("`sundae targets` takes no arguments"));
+                return Err(CliError::new("`sundae drivers` takes no arguments"));
             }
-            Ok(Execution::Targets(registry.names()))
+            Ok(Execution::Drivers(registry.names()))
         }
         "bundle" => run_bundle(&args[1..], registry),
         other => Err(CliError::new(format!("unknown command `{other}`"))
@@ -183,7 +183,7 @@ pub fn execute(args: &[String], registry: &TargetRegistry) -> Result<Execution, 
 
 /// Parse the process arguments, execute, print the report, and map failures to
 /// an exit code.
-pub fn run_and_print(registry: &TargetRegistry) -> ExitCode {
+pub fn run_and_print(registry: &DriverRegistry) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match execute(&args, registry).and_then(print_execution) {
         Ok(()) => ExitCode::SUCCESS,
@@ -197,9 +197,9 @@ pub fn run_and_print(registry: &TargetRegistry) -> ExitCode {
 fn print_execution(execution: Execution) -> Result<(), CliError> {
     match execution {
         Execution::Help(text) | Execution::Version(text) => println!("{text}"),
-        Execution::Targets(names) => {
+        Execution::Drivers(names) => {
             if names.is_empty() {
-                println!("No targets registered");
+                println!("No drivers registered");
             } else {
                 for name in names {
                     println!("{name}");
@@ -210,7 +210,7 @@ fn print_execution(execution: Execution) -> Result<(), CliError> {
             for line in &report.logs {
                 println!("{line}");
             }
-            println!("Bundled `{}` ({})", report.target, report.profile);
+            println!("Bundled `{}` ({})", report.driver, report.profile);
             println!("  output: {}", report.artifacts.output_dir.display());
             for output in &report.artifacts.outputs {
                 println!("  file: {}", output.display());
@@ -240,18 +240,18 @@ impl Logger for CliLogger {
 }
 
 struct BundleOptions {
-    target: Option<String>,
+    driver: Option<String>,
     profile: Profile,
     manifest_path: PathBuf,
     output_dir: Option<PathBuf>,
 }
 
-fn run_bundle(args: &[String], registry: &TargetRegistry) -> Result<Execution, CliError> {
+fn run_bundle(args: &[String], registry: &DriverRegistry) -> Result<Execution, CliError> {
     let options = parse_bundle_args(args)?;
-    let target = match &options.target {
+    let driver = match &options.driver {
         Some(name) => registry.get(name).ok_or_else(|| {
-            CliError::new(format!("unknown target `{name}`")).with_help(format!(
-                "registered targets: {}",
+            CliError::new(format!("unknown driver `{name}`")).with_help(format!(
+                "registered drivers: {}",
                 if registry.is_empty() {
                     "(none)".to_owned()
                 } else {
@@ -260,9 +260,9 @@ fn run_bundle(args: &[String], registry: &TargetRegistry) -> Result<Execution, C
             ))
         })?,
         None => registry.only().ok_or_else(|| {
-            CliError::new("multiple targets are registered; select one with --target <name>")
+            CliError::new("multiple drivers are registered; select one with --driver <name>")
                 .with_help(format!(
-                    "registered targets: {}",
+                    "registered drivers: {}",
                     registry.names().join(", ")
                 ))
         })?,
@@ -282,26 +282,26 @@ fn run_bundle(args: &[String], registry: &TargetRegistry) -> Result<Execution, C
         .unwrap_or_else(|| PathBuf::from("."));
     let output_dir = match options.output_dir {
         Some(directory) => absolutize(&directory)?,
-        None => app_root.join("dist").join(target.name()),
+        None => app_root.join("dist").join(driver.name()),
     };
     let request = BundleRequest::new(
-        target.name(),
+        driver.name(),
         &app_root,
         &output_dir,
         &manifest_path,
         options.profile,
     );
-    let request = match target.compile_target() {
+    let request = match driver.compile_target() {
         CompileTargetRequirement::Host => request,
         CompileTargetRequirement::Exact(triple) => request.with_compile_target(triple),
     };
-    validate_compile_target(target, &request)?;
-    target.validate(&request)?;
+    validate_compile_target(driver, &request)?;
+    driver.validate(&request)?;
 
     let mut logger = CliLogger::default();
-    let artifacts = target.bundle(&request, &mut logger)?;
+    let artifacts = driver.bundle(&request, &mut logger)?;
     Ok(Execution::Bundle(BundleReport {
-        target: target.name().to_owned(),
+        driver: driver.name().to_owned(),
         profile: options.profile,
         artifacts,
         logs: logger.records,
@@ -310,7 +310,7 @@ fn run_bundle(args: &[String], registry: &TargetRegistry) -> Result<Execution, C
 
 fn parse_bundle_args(args: &[String]) -> Result<BundleOptions, CliError> {
     let mut options = BundleOptions {
-        target: None,
+        driver: None,
         profile: Profile::Debug,
         manifest_path: PathBuf::from("Cargo.toml"),
         output_dir: None,
@@ -318,9 +318,9 @@ fn parse_bundle_args(args: &[String]) -> Result<BundleOptions, CliError> {
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
-            "--target" => {
-                let value = flag_value(args, &mut index, "--target")?;
-                options.target = Some(value);
+            "--driver" => {
+                let value = flag_value(args, &mut index, "--driver")?;
+                options.driver = Some(value);
             }
             "--release" => options.profile = Profile::Release,
             "--manifest-path" => {
@@ -364,5 +364,5 @@ fn absolutize(path: &Path) -> Result<PathBuf, CliError> {
 
 /// CLI help text.
 pub fn help_text() -> String {
-    "sundae - target-agnostic bundle tool\n\nUsage:\n  sundae bundle [--target <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>]\n  sundae targets\n  sundae --help | --version\n".to_owned()
+    "sundae - bundle tool for Sundae apps\n\nUsage:\n  sundae bundle [--driver <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>]\n  sundae drivers\n  sundae --help | --version\n".to_owned()
 }

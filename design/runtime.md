@@ -1,7 +1,7 @@
 # Runtime
 
 Sundae does not implement an event loop. It uses iced's runtime for tasks, subscriptions, windowing
-on native, and the browser driver on web. Sundae adds the composition layer above an owner's update
+on native, and the host's browser history implementation on web. Sundae adds the composition layer above an owner's update
 and view: commands that address ancestors, navigation intents, and deterministic effect ordering.
 
 ## Generated app runtime
@@ -39,7 +39,7 @@ plus instance-addressed page/layout task results and shared domain messages), an
 wrapper enums. It also emits a small `__SundaeAppSpec` adapter describing how those types initialize,
 update, view, and subscribe to their owners. Owner lifecycle arms return commands and subscriptions
 in their owner-message wrapper enum; core addresses page and layout work with the live instance id
-and lifts it into the app envelope, so generated arms do not repeat target plumbing.
+and lifts it into the app envelope, so generated arms do not repeat routing plumbing.
 
 The runtime state machine itself lives in `sundae-core` as a generic `Runtime<S: AppSpec>`, so it is
 compiled once rather than duplicated in every expansion. The generated `App` is a thin wrapper over
@@ -49,9 +49,9 @@ that runtime with its route accessors; core blanket implementations supply its `
 - `App::new(shared)` and `App::visit(target)` for route matching, guard resolution, and mounting;
 - `App::update(message)` for one complete runtime turn (dispatch, upstream waves, navigation
   resolution, init-command settlement, then task/subscription collection);
-- `App::location()`, `pending_history_action()`, `take_history_action()`, `flush_history(driver)`,
-  `update_with_driver(driver, message)`, `handle_history_event(event)`, and `navigate(driver, target)`
-  for Driver integration;
+- `App::location()`, `pending_history_action()`, `take_history_action()`, `flush_history(history)`,
+  `update_with_history(history, message)`, `handle_history_event(event)`, and `navigate(history, target)`
+  for history integration;
 - `App::take_pending_tasks()` for tasks produced while mounting during a direct `visit`;
 - `App::view()` for the active page and layout chain as a message-mapped `Element` (generic layout
   views receive the mapped outlet as their final parameter and lift their own message through
@@ -62,24 +62,24 @@ that runtime with its route accessors; core blanket implementations supply its `
   live instance ids) plus persistent domain subscriptions, lifting all messages into `AppMessage`;
 - Page and layout `init` command tasks, upstream messages, and navigation intents are all processed
   through the same turn engine as updates; init navigation re-runs guards and can mount new owners,
-  with history actions reported to the driver and subscriptions collected after the chain settles;
+  with history actions reported for the host to apply and subscriptions collected after the chain settles;
 - `App::route()`, `page_id()`, `layout_ids()`, `guard_loop()`, and generated `page_*`/`layout_*`
   accessors named after the route variant in snake case;
-- `HostedApp` for the default-shared app: target crates call `A::create()`, `visit`,
+- `HostedApp` for the default-shared app: driver crates call `A::create()`, `visit`,
   `update_with_effects`, `flush_history`, `handle_history_event`, `take_pending_tasks`,
   `subscriptions`, and `view` without each app copying a platform host loop.
 
 The generated app implements `HostedApp` with `type View<'a> = sundae::Element<'a, AppMessage>`.
-Platform hosts live in the target crates: `sundae_vanilla_target::run_app::<App>()` and
-`sundae_web_target::run_app::<App>()` own the iced application callbacks, history driver,
+Platform hosts live in the driver crates: `sundae_vanilla_driver::run_app::<App>()` and
+`sundae_web_driver::run_app::<App>()` own the iced application callbacks, history implementation,
 not-found fallback, and (native) `--headless`/`SUNDAE_HEADLESS` mode. The browser host
 also wraps app messages so it can poll history and lifts generated subscriptions into the same
-message type. A generated application's `src/main.rs` only names `routes::App` and calls the target's
+message type. A generated application's `src/main.rs` only names `routes::App` and calls the driver's
 `run_app`.
 
 `RuntimeApp::resolve_navigation` reports a [`HistoryAction`] through `TurnEffects`: command pushes and
 replacements apply after guards allow, guard redirects become replacements, and `Back`/`Forward`
-ask the driver to move without remounting until the resulting history event is delivered through
+ask the `History` implementation to move without remounting until the resulting history event is delivered through
 `App::visit`/`handle_history_event`. `App::navigate` resolves a link target through guards before
 pushing the final location (or replacing on redirect).
 
@@ -133,7 +133,7 @@ The exact API is illustrative, but the three channels are distinct:
   messages.
 - **Ancestor messages** are state changes requested from an owner above the caller: a page may send
   a message to its parent layout or to an app domain. A `Scope` extractor’s typed `send` operation
-  or `Cmd::send` builds the upstream message; the generated glue knows the target statically and
+  or `Cmd::send` builds the upstream message; the generated glue knows the destination statically and
   never performs a runtime lookup. An ancestor message is not a direct call into another reducer
   from the page’s update.
 - **Navigation** asks the router to push, replace, go back, or navigate to a typed route. A command
@@ -149,7 +149,7 @@ For one root update, the order is fixed:
 
 1. Dispatch the incoming message to its owner and run that owner’s `update`.
 2. Drain messages emitted to ancestor owners in synchronous waves. Within a wave, messages are
-   applied FIFO, with targets ordered innermost first and the app shared owner last; messages emitted
+   applied FIFO, with drivers ordered innermost first and the app shared owner last; messages emitted
    by an ancestor during the drain are queued for the next wave. Applying an ancestor message never
    runs async work inline. The drain has a cap of 64 waves; exceeding it is a programming error that
    names the owner chain.
@@ -177,7 +177,7 @@ Effectful operations are represented by tasks and subscriptions the owner return
 
 Sundae injects no capability environment (D62). Storage, HTTP, clipboard, time, and other platform
 I/O are ordinary application dependencies on the platform crates chosen by the app (`gloo`,
-`web-sys`, `ureq`, `arboard`, and so on); a cross-target app wraps those behind its own `cfg`-selected
+`web-sys`, `ureq`, `arboard`, and so on); a cross-platform app wraps those behind its own `cfg`-selected
 functions or a small application-owned module. Async results return as messages, so ownership and
 stale-delivery rules are unchanged. Tests substitute whichever fake future or channel the
 application's own code accepts.
@@ -221,5 +221,5 @@ identity and memoized views, not in adding a second state graph.
 
 Updates are ordinary functions over values. A domain or page can be tested by constructing the
 extractor values it asks for, calling `update`, and inspecting the returned command. The app can be
-driven message by message with a memory history driver and test-owned async channels. No global
+driven message by message with `MemoryHistory` and test-owned async channels. No global
 runtime is required, and tests can run in parallel without sharing state.

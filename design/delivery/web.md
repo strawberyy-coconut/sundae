@@ -1,6 +1,6 @@
-# Web target
+# Web driver
 
-`sundae-web-target` is a downstream metaframework crate that delivers the same Sundae application
+`sundae-web-driver` is a downstream metaframework crate that delivers the same Sundae application
 and iced UI as wasm, running on iced’s existing browser path: winit’s web driver and wgpu on WebGL,
 drawing to a canvas. It depends on the library only through the public `sundae` facade (D69) and
 adds routing-side hosting, browser history, wasm staging, and bundling around that stack. It does
@@ -18,14 +18,14 @@ system font database).
 
 ## Hosting
 
-- On `wasm32`, `run_app::<App>()` is the standard browser host: it owns a `WebDriver` over
+- On `wasm32`, `run_app::<App>()` is the standard browser host: it owns a `WebHistory` over
   `BrowserWindowBackend`, creates the generated app with `HostedApp::create()`, visits the current
   location, wraps app messages so the iced runtime can also poll history events, maps generated
   subscriptions into the host subscription, and drains history actions. Generated web entrypoints
   only call this function.
 - `run` and `run_with_subscription` are low-level iced browser application helpers; `iced` is
   re-exported.
-- `WebDriver<B>` implements `sundae::Driver` over a `BrowserHistoryBackend`:
+- `WebHistory<B>` implements `sundae::History` over a `BrowserHistoryBackend`:
   `MemoryHistoryBackend` is for host tests; `BrowserWindowBackend` uses `window.history` and
   `popstate` (wasm only). `push`/`replace` map to `history.pushState`/`replaceState`; back/forward
   call browser history and let the resulting event drive resolution.
@@ -36,7 +36,7 @@ system font database).
 
 ## Build and bundle
 
-`WebBuild::new(manifest_path)` is the typed builder; `WebTarget` exposes the same options for the
+`WebBuild::new(manifest_path)` is the typed builder; `WebDriver` exposes the same options for the
 CLI. Options: `output_dir` (default `dist/web`), `profile`, `title`, `public_path`, `package`,
 `binary`, `features`, `no_default_features`, and `wasm_bindgen_program` (also `WASM_BINDGEN` env or
 `PATH`).
@@ -44,9 +44,9 @@ CLI. Options: `output_dir` (default `dist/web`), `profile`, `title`, `public_pat
 A web bundle:
 
 1. compiles the package for `wasm32-unknown-unknown` with Cargo into
-   `target/sundae-web-target-build`;
+   `target/sundae-web-driver-build`;
 2. runs `wasm-bindgen --target web --no-typescript` when the CLI is available, staging
-   `<binary>.js` and `<binary>_bg.wasm`; if it is missing or not applicable the target logs a
+   `<binary>.js` and `<binary>_bg.wasm`; if it is missing or not applicable the driver logs a
    warning and stages the raw wasm module as a fallback (CLI errors fail the build);
 3. writes the wasm module, `bootstrap.js`, and a minimal `index.html` hosting document with a
    `sundae-canvas` element into a staging directory;
@@ -54,7 +54,7 @@ A web bundle:
 
 No asset directory is copied (D70). The output is a self-contained static folder with a known
 document entry point and no runtime CDN dependency. The hosting document contains only what is
-needed to mount the iced canvas and load the wasm module; it is target scaffolding, not an
+needed to mount the iced canvas and load the wasm module; it is driver scaffolding, not an
 application view layer.
 
 The hosting document references `bootstrap.js` through the configured `public_path` prefix
@@ -70,19 +70,19 @@ while keeping missing files with extensions as 404s.
 
 ## CLI
 
-`sundae bundle --target web --manifest-path <Cargo.toml>` selects `WebTarget`
+`sundae bundle --driver web --manifest-path <Cargo.toml>` selects `WebDriver`
 (`CompileTargetRequirement::Exact("wasm32-unknown-unknown")`), validates the manifest, invokes
 `WebBuild`, logs a warning if wasm-bindgen glue was not generated, and reports the output files.
 There is no `sundae dev`, watcher, reload endpoint, or dev server in the CLI (D63, D64); serving a
-bundle is ordinary static hosting or application tooling. Hot reload is a future target-independent
+bundle is ordinary static hosting or application tooling. Hot reload is a future driver-independent
 design ([Hot reload](../hot-reload.md)).
 
 ## Platform I/O
 
-The web target supplies the iced canvas host, browser history driver, and delivery pipeline. It
-ships no storage, HTTP, clipboard, or timer providers (D62) and no asset fetch helper (D70).
-Applications use browser crates such as `gloo` and `web-sys` directly, or wrap them in their own
-platform module when sharing code with native. Browser runtime permissions, such as clipboard
+The web driver supplies the iced canvas host, browser history implementation, and delivery
+pipeline. It ships no storage, HTTP, clipboard, or timer providers (D62) and no asset fetch helper
+(D70). Applications use browser crates such as `gloo` and `web-sys` directly, or wrap them in their
+own platform module when sharing code with native. Browser runtime permissions, such as clipboard
 access, are handled by the application as ordinary messages.
 
 ## Deliberately absent
@@ -94,6 +94,6 @@ access, are handled by the application as ordinary messages.
   development serving belong to the application, its deployment, or external tooling.
 - Asset pipelines or hashed asset copying (D70).
 
-These are boundaries of this target, not claims that other delivery models could never be added.
-Adding one would be a new downstream target or an explicit build option, not an implicit fallback
-behind the existing web target.
+These are boundaries of this driver, not claims that other delivery models could never be added.
+Adding one would be a new downstream driver or an explicit build option, not an implicit fallback
+behind the existing web driver.

@@ -1,22 +1,22 @@
 # Crates
 
 Sundae is a workspace of focused crates in two layers. The library layer is what applications
-depend on; the downstream layer is a metaframework that hosts and bundles Sundae apps through the
-library's public API.
+depend on; the downstream layer is a metaframework of platform drivers that host and bundle Sundae
+apps through the library's public API.
 
 ## Names and layout
 
 ```text
 crates/
   sundae            library facade and prelude
-  sundae-core       route runtime, commands, state ownership, Driver, HostedApp
+  sundae-core       route runtime, commands, state ownership, History, HostedApp
   sundae-routing    path rules, capture parsing, matchit validation and matching
   sundae-macros     routes! proc macro
-  sundae-target     dependency-free delivery target contract
-  sundae-targets/
-    vanilla/        package sundae-vanilla-target: native host and bundle target
-    web/            package sundae-web-target: web host and bundle target
-  sundae-cli        TargetRegistry library and thin `sundae` bundle binary
+  sundae-driver     dependency-free delivery Driver contract
+  sundae-drivers/
+    vanilla/        package sundae-vanilla-driver: native host, NativeHistory, bundle driver
+    web/            package sundae-web-driver: web host, WebHistory, bundle driver
+  sundae-cli        DriverRegistry library and thin `sundae` bundle binary
 ```
 
 The names `sundae`, `sundae-*`, and the `sundae-rs` organization were checked as available on
@@ -38,12 +38,12 @@ Library (for iced)
   sundae-macros    → syn, quote, proc-macro2, proc-macro-crate, sundae-routing
 
 Downstream metaframework (consumes the facade only)
-  sundae-target            → (no dependencies)
-  sundae-vanilla-target    → sundae, sundae-target, serde, toml, iced (native host)
-  sundae-web-target        → sundae, sundae-target, toml,
+  sundae-driver            → (no dependencies)
+  sundae-vanilla-driver    → sundae, sundae-driver, serde, toml, iced (native host)
+  sundae-web-driver        → sundae, sundae-driver, toml,
                              iced (wasm: wgpu-bare + webgl + web-colors + fira-sans),
                              js-sys, wasm-bindgen
-  sundae-cli               → sundae-target, sundae-vanilla-target, sundae-web-target
+  sundae-cli               → sundae-driver, sundae-vanilla-driver, sundae-web-driver
 ```
 
 The arrows are one-way (D69):
@@ -53,8 +53,8 @@ The arrows are one-way (D69):
 - Metaframework crates depend directly on `sundae` and never directly on `sundae-core`,
   `sundae-macros`, or `sundae-routing`. They still reach those crates transitively through the
   facade; the rule is that they consume only the public API.
-- `sundae-target` is a dependency-free contract shared by the CLI and target crates.
-- `sundae-core` compiles without a target crate, the facade, or any iced widget/renderer crate.
+- `sundae-driver` is a dependency-free contract shared by the CLI and driver crates.
+- `sundae-core` compiles without a driver crate, the facade, or any iced widget/renderer crate.
 - Macros emit tokens that name the facade; they do not link the runtime into the compiler.
 - `sundae-routing` is shared by macros and core so compile-time path validation and runtime matching
   use the same rules and matchit version.
@@ -69,10 +69,10 @@ iced launcher stay free of delivery crates.
 
 The public facade and prelude: re-exports the runtime types, `routes!`, extractor and guard types,
 the owned `View` and borrowed `Element` aliases over `iced_widget`, the re-exported iced `widget`
-module used to build views, `Driver`/`MemoryDriver`/history types, and `HostedApp`. Application code
-normally depends only on this crate (plus iced if it hosts the app itself). Generated code refers to
-the facade path discovered at macro expansion, so renaming the dependency in `Cargo.toml` continues
-to work.
+module used to build views, `History`/`MemoryHistory`/history event types, and `HostedApp`.
+Application code normally depends only on this crate (plus iced if it hosts the app itself).
+Generated code refers to the facade path discovered at macro expansion, so renaming the dependency
+in `Cargo.toml` continues to work.
 
 ### `sundae-core`
 
@@ -84,7 +84,7 @@ The logical application model:
 - owner lifecycle, active layout and page instances, message dispatch, identity checks;
 - `Cmd`, navigation intents, and effect composition;
 - the command ordering and task/subscription plumbing built on iced runtime types;
-- the history `Driver` trait, `HistoryAction`/`HistoryEvent`, and `MemoryDriver`;
+- the history `History` trait, `HistoryAction`/`HistoryEvent`, and `MemoryHistory`;
 - the lifetime-aware `FromRef`-style projection trait and scoped layout handle extractor;
 - the `HostedApp` host contract (asset-free `create()`, `visit`, update, history flush, view).
 
@@ -107,40 +107,41 @@ routing, message wrappers, and a thin `AppSpec` adapter for the core runtime. It
 discovery mode and no other macros. Macro errors carry the spans described in
 [Diagnostics](diagnostics.md).
 
-### `sundae-target`
+### `sundae-driver`
 
-The downstream contract between the CLI and a delivery target: `Target` (`name`,
-`compile_target`, optional `validate`, `bundle`), `BundleRequest`, `BundleArtifacts`, `Profile`,
-`Logger`, and compile-target validation. It is pure traits and plain structs with no dependency on
-the library, iced, or any target.
+The downstream contract between the CLI and a delivery driver: `Driver` (`name`,
+`compile_target`, optional `validate`, `bundle`), `BundleRequest`, `BundleArtifacts`,
+`DriverError`, `Profile`, `Logger`, and compile-target validation. It is pure traits and plain
+structs with no dependency on the library, iced, or any driver.
 
-### Targets: `crates/sundae-targets/{vanilla,web}`
+### Drivers: `crates/sundae-drivers/{vanilla,web}`
 
-Built-in downstream delivery implementations (`sundae-vanilla-target`, `sundae-web-target`):
+Built-in downstream delivery implementations (`sundae-vanilla-driver`, `sundae-web-driver`):
 
-- native host driver, iced window hosting, `run_app`, `WindowConfig`, and `bundle()` writing the
-  executable into the output folder;
-- browser history driver, wasm iced WebGL hosting, `run_app`, `WebBuild`/`WebTarget`, wasm compile
-  and wasm-bindgen staging into a static bundle folder.
+- native driver (`VanillaDriver`, `NativeHistory`, `run_app`, `WindowConfig`): iced window hosting
+  and `bundle()` writing the executable into the output folder;
+- web driver (`WebDriver`, `WebHistory`/`BrowserWindowBackend`/`MemoryHistoryBackend`, `run_app`,
+  `WebBuild`): wasm iced WebGL hosting and wasm compile plus wasm-bindgen staging into a static
+  bundle folder.
 
 They do not add routing or state semantics, do not ship platform capability providers (D62), and
 copy no asset directory (D70). Both consume the library only through `sundae`.
 
 ### `sundae-cli`
 
-The user entry point for producing a release or debug bundle. `TargetRegistry` holds registered
-targets, `execute` parses `bundle`/`targets`/help/version, validates the selected target's compile
-target, calls `Target::bundle`, and reports artifacts. The `sundae` binary in `src/main.rs` only
-registers the built-in targets. The library is target-agnostic so a project-local xtask can register
-a linked third-party target without duplicating CLI behavior. The CLI has no templates, dev server,
+The user entry point for producing a release or debug bundle. `DriverRegistry` holds registered
+drivers, `execute` parses `bundle`/`drivers`/help/version, validates the selected driver's compile
+target, calls `Driver::bundle`, and reports artifacts. The `sundae` binary in `src/main.rs` only
+registers the built-in drivers. The library is driver-agnostic so a project-local xtask can register
+a linked third-party driver without duplicating CLI behavior. The CLI has no templates, dev server,
 watcher, reload, session loop, hooks, or config file.
 
 ## Rules
 
-- Core code must compile without a target crate or iced widget/renderer crate in the graph.
+- Core code must compile without a driver crate or iced widget/renderer crate in the graph.
 - Library code must compile without any metaframework crate in the graph.
-- Target code must compile without the CLI and must use only the public `sundae` API.
-- Pages and layouts depend on the facade and iced widgets, never a target crate.
+- Driver code must compile without the CLI and must use only the public `sundae` API.
+- Pages and layouts depend on the facade and iced widgets, never a driver crate.
 - Build-time-only dependencies stay out of the production runtime where possible.
 - Generated code targets public facade paths, not internal module paths, unless a public API is
   intentionally part of the contract.

@@ -2422,9 +2422,9 @@ dependencies = [
 name = "sundae-cli"
 version = "0.1.0"
 dependencies = [
- "sundae-target",
- "sundae-vanilla-target",
- "sundae-web-target",
+ "sundae-driver",
+ "sundae-vanilla-driver",
+ "sundae-web-driver",
 ]
 
 [[package]]
@@ -2438,6 +2438,10 @@ dependencies = [
  "serde_urlencoded",
  "sundae-routing",
 ]
+
+[[package]]
+name = "sundae-driver"
+version = "0.1.0"
 
 [[package]]
 name = "sundae-macros"
@@ -2458,29 +2462,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "sundae-target"
-version = "0.1.0"
-
-[[package]]
-name = "sundae-vanilla-target"
+name = "sundae-vanilla-driver"
 version = "0.1.0"
 dependencies = [
  "iced",
  "serde",
  "sundae",
- "sundae-target",
+ "sundae-driver",
  "toml 0.8.23",
 ]
 
 [[package]]
-name = "sundae-web-target"
+name = "sundae-web-driver"
 version = "0.1.0"
 dependencies = [
  "iced",
  "js-sys",
  "serde_json",
  "sundae",
- "sundae-target",
+ "sundae-driver",
  "toml 0.8.23",
  "wasm-bindgen",
 ]

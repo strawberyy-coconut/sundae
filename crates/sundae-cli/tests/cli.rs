@@ -2,9 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use sundae_cli::{BundleReport, CliError, Execution, TargetRegistry, execute};
-use sundae_target::{
-    BundleArtifacts, BundleRequest, CompileTargetRequirement, Logger, Profile, Target, TargetError,
+use sundae_cli::{BundleReport, CliError, DriverRegistry, Execution, execute};
+use sundae_driver::{
+    BundleArtifacts, BundleRequest, CompileTargetRequirement, Driver, DriverError, Logger, Profile,
 };
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
@@ -17,12 +17,12 @@ fn temp_dir() -> PathBuf {
     path
 }
 
-struct StubTarget {
+struct StubDriver {
     name: &'static str,
     requirement: CompileTargetRequirement,
 }
 
-impl StubTarget {
+impl StubDriver {
     fn new(name: &'static str) -> Self {
         Self {
             name,
@@ -31,7 +31,7 @@ impl StubTarget {
     }
 }
 
-impl Target for StubTarget {
+impl Driver for StubDriver {
     fn name(&self) -> &'static str {
         self.name
     }
@@ -44,7 +44,7 @@ impl Target for StubTarget {
         &self,
         request: &BundleRequest,
         log: &mut dyn Logger,
-    ) -> Result<BundleArtifacts, TargetError> {
+    ) -> Result<BundleArtifacts, DriverError> {
         log.info(&format!(
             "bundling {} into {}",
             self.name,
@@ -63,14 +63,14 @@ fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 
-fn registry() -> TargetRegistry {
-    let mut registry = TargetRegistry::new();
-    registry.register(Box::new(StubTarget::new("alpha")));
+fn registry() -> DriverRegistry {
+    let mut registry = DriverRegistry::new();
+    registry.register(Box::new(StubDriver::new("alpha")));
     registry
 }
 
 #[test]
-fn bundle_uses_the_only_registered_target() {
+fn bundle_uses_the_only_registered_driver() {
     let dir = temp_dir();
     let manifest = dir.join("Cargo.toml");
     fs::write(
@@ -92,7 +92,7 @@ fn bundle_uses_the_only_registered_target() {
     )
     .unwrap();
     let Execution::Bundle(BundleReport {
-        target,
+        driver,
         profile,
         artifacts,
         logs,
@@ -100,7 +100,7 @@ fn bundle_uses_the_only_registered_target() {
     else {
         panic!("expected bundle report");
     };
-    assert_eq!(target, "alpha");
+    assert_eq!(driver, "alpha");
     assert_eq!(profile, Profile::Release);
     assert!(artifacts.output_dir.ends_with("out"));
     assert!(output.join("artifact.txt").is_file());
@@ -109,7 +109,7 @@ fn bundle_uses_the_only_registered_target() {
 }
 
 #[test]
-fn multiple_targets_require_an_explicit_selection() {
+fn multiple_drivers_require_an_explicit_selection() {
     let dir = temp_dir();
     let manifest = dir.join("Cargo.toml");
     fs::write(
@@ -117,21 +117,21 @@ fn multiple_targets_require_an_explicit_selection() {
         "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
-    let mut registrations = TargetRegistry::new();
-    registrations.register(Box::new(StubTarget::new("alpha")));
-    registrations.register(Box::new(StubTarget::new("beta")));
+    let mut registrations = DriverRegistry::new();
+    registrations.register(Box::new(StubDriver::new("alpha")));
+    registrations.register(Box::new(StubDriver::new("beta")));
     let error = execute(
         &args(&["bundle", "--manifest-path", manifest.to_str().unwrap()]),
         &registrations,
     )
     .unwrap_err();
-    assert!(error.message().contains("multiple targets"), "{error}");
+    assert!(error.message().contains("multiple drivers"), "{error}");
     assert!(error.help_text().unwrap().contains("alpha, beta"));
 
     let execution = execute(
         &args(&[
             "bundle",
-            "--target",
+            "--driver",
             "beta",
             "--manifest-path",
             manifest.to_str().unwrap(),
@@ -142,14 +142,14 @@ fn multiple_targets_require_an_explicit_selection() {
     let Execution::Bundle(report) = execution else {
         panic!("expected bundle");
     };
-    assert_eq!(report.target, "beta");
+    assert_eq!(report.driver, "beta");
     let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
-fn targets_help_and_errors() {
-    let Execution::Targets(names) = execute(&args(&["targets"]), &registry()).unwrap() else {
-        panic!("expected targets");
+fn drivers_help_and_errors() {
+    let Execution::Drivers(names) = execute(&args(&["drivers"]), &registry()).unwrap() else {
+        panic!("expected drivers");
     };
     assert_eq!(names, vec!["alpha"]);
     assert!(matches!(
@@ -161,8 +161,8 @@ fn targets_help_and_errors() {
         Execution::Version(_)
     ));
     let error: CliError =
-        execute(&args(&["bundle", "--target", "missing"]), &registry()).unwrap_err();
-    assert!(error.message().contains("unknown target `missing`"));
+        execute(&args(&["bundle", "--driver", "missing"]), &registry()).unwrap_err();
+    assert!(error.message().contains("unknown driver `missing`"));
     assert!(execute(&args(&["new", "x"]), &registry()).is_err());
     assert!(execute(&args(&["bundle", "--bogus"]), &registry()).is_err());
 }

@@ -34,7 +34,7 @@ pub trait OwnerMessage: MaybeSend + 'static {
 
 /// A navigation intent carried by a command.
 ///
-/// Routes are generated values; `Back` and `Forward` ask the history driver to
+/// Routes are generated values; `Back` and `Forward` ask the history implementation to
 /// move and wait for the resulting history event.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Nav<R> {
@@ -292,7 +292,7 @@ impl<M: OwnerMessage> Cmd<M> {
         }
     }
 
-    /// A command asking the history driver to move back one entry.
+    /// A command asking the history implementation to move back one entry.
     pub fn back() -> Self {
         Self {
             tasks: Task::none(),
@@ -301,7 +301,7 @@ impl<M: OwnerMessage> Cmd<M> {
         }
     }
 
-    /// A command asking the history driver to move forward one entry.
+    /// A command asking the history implementation to move forward one entry.
     pub fn forward() -> Self {
         Self {
             tasks: Task::none(),

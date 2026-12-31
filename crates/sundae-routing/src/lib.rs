@@ -3,7 +3,7 @@
 //! This crate owns the restricted path grammar declared by the route table, the
 //! normalization applied to lookup targets, and the thin wrapper over
 //! [`matchit`] used both for compile-time validation and runtime matching. It
-//! has no UI runtime or target dependencies so a procedural macro and the
+//! has no UI runtime or driver dependencies so a procedural macro and the
 //! generated application code cannot disagree about what a path means.
 //!
 //! # Grammar

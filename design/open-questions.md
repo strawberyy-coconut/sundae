@@ -55,30 +55,30 @@ Settled calls are indexed in [Decisions](decisions.md).
   Whether the name should change, and what it would take to move it downstream, is open until a
   second host implementation exercises it. Moving it down would require a supported public
   integration surface instead of the hidden `AppHandle` machinery.
-- **Umbrella crate vs direct target dependencies.** Today applications depend on `sundae` plus one
-  target crate (`sundae-vanilla-target` or `sundae-web-target`). A downstream umbrella crate
-  (working name `sundae-app`) could re-export the hosts behind target cfgs, or the current direct
-  dependencies may be clearer; decide after real apps and a third-party target exist.
-- **Workspace paths.** The target and CLI crates live under `crates/` and `crates/sundae-targets/`.
+- **Umbrella crate vs direct driver dependencies.** Today applications depend on `sundae` plus one
+  driver crate (`sundae-vanilla-driver` or `sundae-web-driver`). A downstream umbrella crate
+  (working name `sundae-app`) could re-export the hosts behind driver cfgs, or the current direct
+  dependencies may be clearer; decide after real apps and a third-party driver exist.
+- **Workspace paths.** The driver and CLI crates live under `crates/` and `crates/sundae-drivers/`.
   Moving them into a `metaframework/` directory is cosmetic; keep unless the workspace grows.
 - **Static files for web apps.** Bundles copy no asset directory (D70). Applications serve or fetch
   their own static files; whether a documented convention (for example a `static/` folder copied by
   an application script or a downstream dev tool) is worth adding will follow real applications.
-- **Native `bundle` after assets.** Once `NativeTarget::bundle` is only “Cargo build + copy the
-  executable,” it is close to redundant with `cargo build`. Keep it as the uniform target contract
-  unless real use shows the web target is the only one that needs bundling.
+- **Native `bundle` after assets.** Once `VanillaDriver::bundle` is only “Cargo build + copy the
+  executable,” it is close to redundant with `cargo build`. Keep it as the uniform driver contract
+  unless real use shows the web driver is the only one that needs bundling.
 
-## Targets
+## Drivers
 
-- **Project-linked target ergonomics.** The library API is `TargetRegistry` + `execute`; ergonomics
-  for registering a linked third-party target from an xtask or custom runner still follow real
+- **Project-linked driver ergonomics.** The library API is `DriverRegistry` + `execute`; ergonomics
+  for registering a linked third-party driver from an xtask or custom runner still follow real
   third-party use. There is no external process protocol (D64).
-- **Deployment.** Targets are local bundle tools. Installers, remote deployment, and hosted-dev
+- **Deployment.** Drivers are local bundle tools. Installers, remote deployment, and hosted-dev
   previews are not in scope until local bundling is solid.
 
 ## Application platform I/O
 
-- **Cross-target I/O ergonomics.** Sundae ships no capability traits, providers, widget kit, or
+- **Cross-platform I/O ergonomics.** Sundae ships no capability traits, providers, widget kit, or
   asset abstraction (D61, D62, D70): applications use iced widgets directly and choose their own
   platform crates (`gloo`, `web-sys`, `ureq`, `arboard`, and so on), wrapping them in `cfg`-selected
   functions or an application-owned module when code is shared between native and web. Whether a

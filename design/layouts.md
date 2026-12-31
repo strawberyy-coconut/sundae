@@ -234,7 +234,7 @@ Semantics:
 - There is no `Deny` guard outcome. A layout or page that wants to render a denial state does so
   from its own state or shared state; the location remains mounted.
 - Guards run after synchronous state updates and before the target subtree mounts or unmounts. A
-  denied route never runs the target page or layout `init`, and no target state is created.
+  denied route never runs the target page or layout `init`, and no route state is created.
 - Guards on preserved layouts are re-evaluated on every navigation into their subtree, so a session
   that loses a role cannot keep rendering protected pages merely because the layout instance already
   exists. If a guard now denies access, the subtree is left and the resulting redirect is resolved

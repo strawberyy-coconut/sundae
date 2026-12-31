@@ -4,7 +4,7 @@ use iced_futures::Subscription;
 use iced_runtime::Task;
 
 use crate::{
-    Cmd, Driver, HistoryAction, HistoryEvent, Nav, NavAccumulator, OwnerMessage, UpstreamTarget,
+    Cmd, History, HistoryAction, HistoryEvent, Nav, NavAccumulator, OwnerMessage, UpstreamTarget,
 };
 
 /// Maximum number of synchronous ancestor-message waves in one root update.
@@ -132,8 +132,8 @@ pub trait RuntimeApp: Sized {
     ///
     /// Guards run here, observing all state changes produced by the update and
     /// the drain. The app mounts or unmounts instances and reports the history
-    /// operation the target driver should apply. Guard redirects resolve to a
-    /// replacement, and `Back`/`Forward` ask the driver to move without
+    /// operation the host history implementation should apply. Guard redirects resolve to a
+    /// replacement, and `Back`/`Forward` ask the history to move without
     /// remounting until the resulting history event arrives.
     fn resolve_navigation(&mut self, navigation: Nav<Self::Route>) -> Option<HistoryAction>;
 
@@ -161,7 +161,7 @@ pub trait HostedApp: RuntimeApp + 'static {
     /// Build the app with default shared state.
     fn create() -> Self;
 
-    /// Resolve and mount a location, such as the driver's initial path.
+    /// Resolve and mount a location, such as the history's initial path.
     fn visit(&mut self, location: &str);
 
     /// The current resolved location including preserved query and fragment.
@@ -180,8 +180,8 @@ pub trait HostedApp: RuntimeApp + 'static {
         message: Self::Message,
     ) -> Result<TurnEffects<Self::Message>, WaveLimitExceeded>;
 
-    /// Apply any pending resolved history operation to `driver`.
-    fn flush_history(&mut self, driver: &mut impl Driver);
+    /// Apply any pending resolved history operation to `history`.
+    fn flush_history(&mut self, history: &mut impl History);
 
     /// Render the active page and layout chain as a message-mapped element.
     fn view(&self) -> Option<Self::View<'_>>;

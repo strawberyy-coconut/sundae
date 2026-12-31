@@ -73,7 +73,7 @@ page or guard that asks for an input the active tree cannot supply fails through
 at compile time.
 
 Extraction is synchronous and read-only. The page never receives mutable access to shared or layout
-state, a history driver, or a target handle. It requests effects through commands: messages to an
+state, a `History` implementation, or a mutable handle to another owner. It requests effects through commands: messages to an
 ancestor owner, typed navigation, or tasks built from the owner's messages and futures
 (`Cmd::task(Task::future(...))`). No extractor hands out an owned state handle that could be stored
 across calls.
@@ -154,7 +154,7 @@ and web differences are handled by the application through `cfg`-selected code o
 application-owned wrapper crate; `gloo`, `web-sys`, `ureq`, `arboard`, and similar crates are
 ordinary dependencies. Async results return as messages, and the ownership and stale-delivery rules
 above still apply. The framework only supplies the logical seams its own semantics need: the
-history `Driver` and the host-facing `HostedApp` contract.
+history `History` and the host-facing `HostedApp` contract.
 
 ## Pages are not components
 

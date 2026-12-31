@@ -1,8 +1,8 @@
 # Architecture
 
 Sundae has two layers: a library for iced that supplies the application structure — routes, layouts,
-state composition, commands, and the host seam — and a downstream metaframework that supplies
-delivery. iced supplies layout, widgets, events, and rendering.
+state composition, commands, and the host seam — and a downstream metaframework of platform drivers
+that supplies delivery. iced supplies layout, widgets, events, and rendering.
 
 ## Layering
 
@@ -19,17 +19,17 @@ delivery. iced supplies layout, widgets, events, and rendering.
         │        ├──► sundae-macros (routes!)                 │
         │        └──► sundae-routing (path rules, matchit)    │
         │                                                     │
-        │  Driver + MemoryDriver, HostedApp, View/Element     │
+        │  History + MemoryHistory, HostedApp, View/Element   │
         └─────────────────────────────────────────────────────┘
                                     ▲
                                     │ public `sundae` API only
         ┌─────────────────────────────────────────────────────┐
-        │  downstream metaframework                           │
+        │  downstream metaframework (platform drivers)        │
         │                                                     │
-        │  sundae-target (Target contract)                    │
-        │  sundae-vanilla-target (native host + bundle)       │
-        │  sundae-web-target (web host + bundle)              │
-        │  sundae-cli (TargetRegistry library + sundae bin)   │
+        │  sundae-driver (Driver contract)                    │
+        │  sundae-vanilla-driver (native host + bundle)       │
+        │  sundae-web-driver (web host + bundle)              │
+        │  sundae-cli (DriverRegistry library + sundae bin)   │
         └─────────────────────────────────────────────────────┘
                                     │
                                     ▼
@@ -37,12 +37,12 @@ delivery. iced supplies layout, widgets, events, and rendering.
 ```
 
 The application's Rust code depends on the facade (`sundae`) and, when it wants a ready-made host,
-on a target crate. The library does not choose a renderer, a bundler, or a host. Those are
-properties of the application's host or of a downstream target build.
+on a driver crate. The library does not choose a renderer, a bundler, or a host. Those are
+properties of the application's host or of a downstream driver build.
 
 The direction is enforced, not just documented: library crates never depend on metaframework
 crates, the metaframework depends on `sundae` directly and never on `sundae-core`,
-`sundae-macros`, or `sundae-routing`, and `sundae-target` is a dependency-free contract (D69, D71).
+`sundae-macros`, or `sundae-routing`, and `sundae-driver` is a dependency-free contract (D69, D71).
 `scripts/check-deps.sh` checks both the transitive and direct rules.
 
 ## Two kinds of boundaries
@@ -51,14 +51,14 @@ Sundae has two boundaries that are easy to confuse:
 
 - **Library boundary** — owned by `sundae`. The logical application model (pages, layouts, typed
   routes, state domains, commands, extractors, guards) plus the seams a host needs: the history
-  `Driver` trait with `MemoryDriver`, and `HostedApp`, the asset-free contract a host uses to
+  `History` trait with `MemoryHistory`, and `HostedApp`, the asset-free contract a host uses to
   create, visit, update, and render a generated app.
-- **Delivery boundary** — owned by the downstream metaframework. Compilation target and features,
-  iced window or wasm hosting, platform history drivers, static bundle assembly, and the CLI that
-  reports artifacts.
+- **Delivery boundary** — owned by the downstream metaframework's drivers. Compilation target and
+  features, iced window or wasm hosting, platform history implementations, static bundle assembly,
+  and the CLI that reports artifacts.
 
 The library does not know where bytes are stored or how a route is represented in a browser. A
-target does not know what a page or a state domain means.
+driver does not know what a page or a state domain means.
 
 ## The application tree
 
@@ -70,7 +70,7 @@ App
 ├─ active layout instance 1   state, messages, subscriptions
 │   └─ active layout instance 2
 │       └─ active page         state, messages, subscriptions
-└─ Router                      current location, instance identities, history driver
+└─ Router                      current location, instance identities, history
 ```
 
 Messages and commands move between these nodes:
@@ -113,15 +113,18 @@ and ordering; [State](state.md) defines ownership.
 A host is the code that owns the iced application loop and a platform history implementation. Two
 kinds exist:
 
-- **Application-owned host** — an ordinary iced `main` that implements `Driver` (or uses a supplied
-  one), creates the generated app through `HostedApp`, and drives `update_with_effects`, history
-  flushing/events, subscriptions, and `view`. `examples/field-notes/iced` is the reference.
-- **Target host** — the downstream `sundae-vanilla-target` and `sundae-web-target` provide
-  `run_app::<App>(...)` over the same `HostedApp` and `Driver` seams, plus platform drivers
-  (`NativeDriver`, `WebDriver`). The generated app does not know which host is driving it.
+- **Custom driver (application-owned host)** — an ordinary iced `main` that implements `History`
+  (or uses a supplied one), creates the generated app through `HostedApp`, and drives
+  `update_with_history`, history flushing/events, subscriptions, and `view`.
+  `examples/field-notes/iced` is the reference.
+- **Platform driver** — the downstream `sundae-vanilla-driver` and `sundae-web-driver` provide
+  `run_app::<App>(...)` over the same `HostedApp` and `History` seams, plus platform history
+  implementations (`NativeHistory`, `WebHistory`). The generated app does not know which host is
+  driving it.
 
-`HostedApp` lives in the library because it describes the app side of the seam; the drivers, iced
-setup, and `run_app` live downstream because they are delivery (D71).
+`HostedApp` lives in the library because it describes the app side of the seam; the history
+implementations, iced setup, and `run_app` live downstream because they are delivery (D71). The
+delivery contract trait is `sundae_driver::Driver`, implemented by each driver crate (D72).
 
 ## Explicit topology
 
@@ -162,17 +165,17 @@ changing the ownership model.
 
 ## Boundaries that stay clean
 
-- `sundae-core` does not depend on a target crate, iced widgets, or a renderer. It refers to history
-  only through the `Driver` trait.
-- Pages and layouts depend on the facade and iced widgets, never a target crate. They return owned
+- `sundae-core` does not depend on a driver crate, iced widgets, or a renderer. It refers to history
+  only through the `History` trait.
+- Pages and layouts depend on the facade and iced widgets, never a driver crate. They return owned
   `View`/borrowed `Element` values and commands through the facade.
 - Layouts do not know child page types. They receive an already-mapped outlet element.
-- Targets do not define state or routing semantics. They provide hosts, drivers, build invocation,
-  and artifact assembly, and use only the public `sundae` API.
-- Static files and platform I/O are neither library nor target state: storage, HTTP, clipboard,
+- Drivers do not define state or routing semantics. They provide hosts, platform history
+  implementations, build invocation, and artifact assembly, and use only the public `sundae` API.
+- Static files and platform I/O are neither library nor driver state: storage, HTTP, clipboard,
   time, and assets belong to the application's own platform code or crates (D62, D70).
 - `HostedApp` is the only host-facing trait in the library; it carries no environment, no asset
   strategy, and no iced widget type.
 
-See [Crates](crates.md) for the concrete crate graph and [Delivery targets](delivery/targets.md) for
-the target contract.
+See [Crates](crates.md) for the concrete crate graph and [Delivery drivers](delivery/drivers.md) for
+the driver contract.

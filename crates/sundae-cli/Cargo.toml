@@ -1,6 +1,6 @@
 [package]
 name = "sundae-cli"
-description = "Downstream target-agnostic Sundae bundle tool: registry library and thin sundae binary"
+description = "Downstream Sundae bundle tool: driver registry library and thin sundae binary"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,9 +10,9 @@ name = "sundae"
 path = "src/main.rs"
 
 [dependencies]
-sundae-target.workspace = true
-sundae-vanilla-target.workspace = true
-sundae-web-target.workspace = true
+sundae-driver.workspace = true
+sundae-vanilla-driver.workspace = true
+sundae-web-driver.workspace = true
 
 [lints]
 workspace = true

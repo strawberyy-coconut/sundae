@@ -1,12 +1,12 @@
-//! A hand-written history driver for the custom iced host.
+//! A hand-written `History` implementation for the custom iced host.
 //!
-//! The `sundae` library owns the [`Driver`] trait and an in-memory driver for
+//! The `sundae` library owns the [`History`] trait and an in-memory history for
 //! tests; a real host supplies its own platform history. This one is an
 //! in-process stack so the launcher needs no delivery crate.
 
 use std::collections::VecDeque;
 
-use sundae::{Driver, HistoryEvent};
+use sundae::{History, HistoryEvent};
 
 pub struct SessionHistory {
     entries: Vec<String>,
@@ -30,7 +30,7 @@ impl SessionHistory {
     }
 }
 
-impl Driver for SessionHistory {
+impl History for SessionHistory {
     fn current_path(&self) -> String {
         self.entries[self.cursor].clone()
     }

@@ -6,9 +6,9 @@ imports or, worse, produce an application that silently does nothing at runtime.
 
 ## Failure order
 
-1. **Request validation** before invoking Cargo: target selection, compile-target requirement, the
-   bundle manifest path, and the selected target's own pre-Cargo checks. Typed host and target
-   configuration (`WindowConfig`, `WebBuild`, `NativeTarget`) is ordinary Rust checked at compile
+1. **Request validation** before invoking Cargo: driver selection, compile-target requirement, the
+   bundle manifest path, and the selected driver's own pre-Cargo checks. Typed host and driver
+   configuration (`WindowConfig`, `WebBuild`, `VanillaDriver`) is ordinary Rust checked at compile
    time; there is no config file to parse.
 2. **Macro expansion** during `cargo check`: route table syntax, path and parameter rules, and
    generated item validity.
@@ -19,7 +19,7 @@ imports or, worse, produce an application that silently does nothing at runtime.
    failure, a missing static file fetched by application code, or a panic in application code.
 
 The route table is one macro invocation in the first version, so all topology checks happen during
-normal macro expansion. Target checks happen before Cargo. No check is deferred to the first
+normal macro expansion. Driver checks happen before Cargo. No check is deferred to the first
 navigation when it can be known at build time.
 
 ## Route table diagnostics
@@ -43,19 +43,19 @@ states which extractor is missing. A missing extractor that can be represented a
 should remain a normal Rust trait error with `#[diagnostic::on_unimplemented]` explaining the
 requirement in domain terms.
 
-## Target validation
+## Driver validation
 
-The CLI validates the selected target and its compile-target requirement before invoking Cargo:
+The CLI validates the selected driver and its compile-target requirement before invoking Cargo:
 
 ```text
-error: target `web` requires the `wasm32-unknown-unknown` compilation target; found `x86_64-unknown-linux-gnu`
-  help: the `web` target compiles for `wasm32-unknown-unknown`
+error: driver `web` requires the `wasm32-unknown-unknown` compilation target; found `x86_64-unknown-linux-gnu`
+  help: the `web` driver compiles for `wasm32-unknown-unknown`
 ```
 
-It then calls the target's `validate` hook, which can reject an invalid request early (for example a
-missing manifest) without starting Cargo. `Target::bundle` reports failures as a `TargetError` with a
-message and an optional help line; the CLI prints both and exits non-zero. There are no target
-configuration tables and no external target error frames (D64, D65); target options are typed Rust
+It then calls the driver's `validate` method, which can reject an invalid request early (for example a
+missing manifest) without starting Cargo. `Driver::bundle` reports failures as a `DriverError` with a
+message and an optional help line; the CLI prints both and exits non-zero. There are no driver
+configuration tables and no external driver error frames (D64, D65); driver options are typed Rust
 builders, so type and unknown-field errors arrive from `rustc` at compile time.
 
 The same constraints are enforced when Cargo is invoked directly:
@@ -63,8 +63,8 @@ The same constraints are enforced when Cargo is invoked directly:
 - mutually exclusive target features produce one `compile_error!` sentence at the crate root;
 - unsupported target/platform feature combinations are expressed as unsatisfied trait bounds or
   `compile_error!` at the boundary that needs them;
-- a target crate that cannot compile for the selected platform uses `cfg` and `compile_error!` so
-  the first error explains the target mismatch rather than listing missing platform imports.
+- a driver crate that cannot compile for the selected platform uses `cfg` and `compile_error!` so
+  the first error explains the driver mismatch rather than listing missing platform imports.
 
 The CLI gives the better message when it is used. The `compile_error!` path is the backstop for
 `cargo build`, tests, rust-analyzer, and third-party build tools.
@@ -106,12 +106,12 @@ the expansion.
 ## Build and bundle errors
 
 Cargo output is not swallowed or reformatted into a single opaque line. Sundae adds context around
-it and preserves its exit status. A target reports an error when Cargo fails, when the expected
+it and preserves its exit status. A driver reports an error when Cargo fails, when the expected
 binary or wasm module was not produced, or when final assembly fails; `BundleArtifacts` is returned
 only after the output is assembled, so a failed bundle does not report a successful artifact.
 
-The web target logs a warning when `wasm-bindgen` is unavailable and it emits the raw wasm fallback;
-an actual wasm-bindgen invocation failure is a target error.
+The web driver logs a warning when `wasm-bindgen` is unavailable and it emits the raw wasm fallback;
+an actual wasm-bindgen invocation failure is a driver error.
 
 ## Runtime diagnostics
 
@@ -125,5 +125,5 @@ Runtime failure is reserved for conditions that cannot be known statically:
 
 Platform features owned by the application (for example browser clipboard permissions) may degrade
 with a visible warning when unavailable at runtime, as handled by the application's own messages.
-Sundae itself does not silently switch the application to a different target or replace a missing
+Sundae itself does not silently switch the application to a different driver or replace a missing
 control with a no-op.

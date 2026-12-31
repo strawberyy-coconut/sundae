@@ -3,7 +3,7 @@
 A small, runnable Sundae app used to explain the framework end to end. It is a
 standalone Cargo workspace (`[workspace]` in `Cargo.toml`) that depends on the
 workspace crates by path, split so the shared app model never names a delivery
-target.
+driver.
 
 ## Layout
 
@@ -14,9 +14,9 @@ target.
 | `app/src/routes/domains/notebook.rs` | Shared domain state, updates, and `View` extractor |
 | `app/src/routes/layouts/shell.rs` | Persistent layout with navigation buttons |
 | `app/src/routes/pages/` | overview (`/`), library (`/notes`), reader (`/notes/{id}`), about (`/about`) |
-| `native/` | Native launcher (`field-notes-native`): `sundae-vanilla-target::run_app` with `WindowConfig` |
-| `web/` | Web launcher (`field-notes-web`): `sundae-web-target::run_app` on the wasm canvas |
-| `iced/` | Custom iced launcher (`field-notes-iced`): owns the iced app loop and a hand-written history driver, with no delivery crate |
+| `native/` | Native launcher (`field-notes-native`): `sundae-vanilla-driver::run_app` with `WindowConfig` |
+| `web/` | Web launcher (`field-notes-web`): `sundae-web-driver::run_app` on the wasm canvas |
+| `iced/` | Custom iced launcher (`field-notes-iced`): owns the iced app loop and a hand-written `History` implementation, with no delivery crate |
 
 Inside `app/src/routes/`:
 
@@ -32,8 +32,8 @@ Inside `app/src/routes/`:
 
 The same `field-notes-app` crate is consumed unchanged by all three launchers.
 They differ only in how the app is launched: `native` and `web` use the
-downstream target crates, while `iced` is a custom driver that owns the iced
-loop and history itself. The target crates live downstream of the `sundae`
+downstream driver crates, while `iced` is a custom driver that owns the iced
+loop and history itself. The driver crates live downstream of the `sundae`
 library; each launcher's `src/main.rs` only names the generated `App` (plus the
 host loop for `iced`).
 
@@ -56,12 +56,12 @@ xvfb-run -a -s "-screen 0 1024x768x24" \
   cargo run --manifest-path examples/field-notes/native/Cargo.toml
 
 # Native bundle: native/dist/vanilla/field-notes-native
-cargo run -p sundae-cli --bin sundae -- bundle --target vanilla \
+cargo run -p sundae-cli --bin sundae -- bundle --driver vanilla \
   --manifest-path examples/field-notes/native/Cargo.toml
 (cd examples/field-notes/native/dist/vanilla && ./field-notes-native)
 
 # Web bundle: web/dist/web contains index.html, bootstrap.js, and wasm glue
-cargo run -p sundae-cli --bin sundae -- bundle --target web \
+cargo run -p sundae-cli --bin sundae -- bundle --driver web \
   --manifest-path examples/field-notes/web/Cargo.toml
 
 # Serve the web bundle with any static file server, for example:
