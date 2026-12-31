@@ -18,8 +18,8 @@ not part of the CLI or the target contract.
   `sundae-web-target`, or the CLI, and core/runtime must not depend on a target
   crate to use it.
 - **Seams, not implementations.** A future design would define target-agnostic
-  seams such as a reload signal/channel and a policy for what reloads (asset
-  refresh, module swap, state preservation). Each target or host decides how to
+  seams such as a reload signal/channel and a policy for what reloads (static
+  file refresh, module swap, state preservation). Each target or host decides how to
   deliver reload (for example a dev server refresh channel or a native
   rebuild/restart loop) without the CLI participating.
 
@@ -34,6 +34,6 @@ on.
 ## Open questions
 
 - Reload signalling transport and subscription integration with the iced runtime.
-- Asset refresh vs. code/module reload vs. state preservation boundaries.
+- Static-file refresh vs. code/module reload vs. state preservation boundaries.
 - Which reload actions can be expressed without target-specific knowledge in
   core.

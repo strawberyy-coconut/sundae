@@ -154,7 +154,7 @@ and web differences are handled by the application through `cfg`-selected code o
 application-owned wrapper crate; `gloo`, `web-sys`, `ureq`, `arboard`, and similar crates are
 ordinary dependencies. Async results return as messages, and the ownership and stale-delivery rules
 above still apply. The framework only supplies the logical seams its own semantics need: the
-history `Driver` and asset delivery.
+history `Driver` and the host-facing `HostedApp` contract.
 
 ## Pages are not components
 

@@ -6,20 +6,20 @@ imports or, worse, produce an application that silently does nothing at runtime.
 
 ## Failure order
 
-1. **Configuration validation** before invoking Cargo: manifest syntax, target selection, paths,
-   hook declarations, and option combinations.
-2. **Macro expansion** during `cargo check`: route table syntax, path and parameter rules, asset
-   declarations, and generated item validity.
+1. **Request validation** before invoking Cargo: target selection, compile-target requirement, the
+   bundle manifest path, and the selected target's own pre-Cargo checks. Typed host and target
+   configuration (`WindowConfig`, `WebBuild`, `NativeTarget`) is ordinary Rust checked at compile
+   time; there is no config file to parse.
+2. **Macro expansion** during `cargo check`: route table syntax, path and parameter rules, and
+   generated item validity.
 3. **Trait and feature errors** from generated references: a page, layout, or guard whose extractor
    parameters the active tree cannot supply, a view output that is not an iced element, or an
    impossible feature pair.
-4. **Composed build checks** for facts that no single macro invocation can see, such as target-level
-   conflicts or hook outputs. These report before the final artifact is assembled.
-5. **Runtime errors** only for genuinely dynamic facts: a URL with no matching page, a failed
-   remote asset fetch, an I/O failure, or a panic in application code.
+4. **Runtime errors** only for genuinely dynamic facts: a URL with no matching page, an I/O
+   failure, a missing static file fetched by application code, or a panic in application code.
 
 The route table is one macro invocation in the first version, so all topology checks happen during
-normal macro expansion. Target and hook checks happen before Cargo. No check is deferred to the first
+normal macro expansion. Target checks happen before Cargo. No check is deferred to the first
 navigation when it can be known at build time.
 
 ## Route table diagnostics
@@ -45,24 +45,18 @@ requirement in domain terms.
 
 ## Target validation
 
-Targets declare the compilation conditions they support in machine-readable metadata and in their
-crate features. The CLI checks the requested target and compile target before invoking Cargo, and
-forwards the raw `[target.<name>]` table to the target for validation:
+The CLI validates the selected target and its compile-target requirement before invoking Cargo:
 
 ```text
-error[target]: target `web` requires a wasm compilation target; found `x86_64-unknown-linux-gnu`
-  help: use `sundae build --target web` or select the native target
+error: target `web` requires the `wasm32-unknown-unknown` compilation target; found `x86_64-unknown-linux-gnu`
+  help: the `web` target compiles for `wasm32-unknown-unknown`
 ```
 
-```text
-error[target]: invalid [target.vanilla] configuration: invalid type: integer `42`, expected a string
-```
-
-A malformed `[target.<name>]` table is reported as `error[config]` by the CLI. Targets deserialize
-their own configuration, apply defaults, reject unknown keys, and report validation failures before
-hooks or Cargo start; external targets return the same information as structured error frames.
-Configuration errors should name the key, the value, and the supported alternative when the target
-knows them.
+It then calls the target's `validate` hook, which can reject an invalid request early (for example a
+missing manifest) without starting Cargo. `Target::bundle` reports failures as a `TargetError` with a
+message and an optional help line; the CLI prints both and exits non-zero. There are no target
+configuration tables and no external target error frames (D64, D65); target options are typed Rust
+builders, so type and unknown-field errors arrive from `rustc` at compile time.
 
 The same constraints are enforced when Cargo is invoked directly:
 
@@ -73,8 +67,7 @@ The same constraints are enforced when Cargo is invoked directly:
   the first error explains the target mismatch rather than listing missing platform imports.
 
 The CLI gives the better message when it is used. The `compile_error!` path is the backstop for
-`cargo build`, tests, rust-analyzer, and third-party build tools. The two checks share the same
-metadata so they cannot drift into different opinions about what is supported.
+`cargo build`, tests, rust-analyzer, and third-party build tools.
 
 ## Trait diagnostics
 
@@ -94,36 +87,31 @@ explanation into a page of type noise is a regression.
 ## Macro spans
 
 - Errors in a page module are normal Rust errors at the real source location.
-- Errors in a route table or asset declaration point at the relevant token in that declaration.
-  Missing sibling lifecycle functions such as `init`, `update`, `view`, `subscriptions`, `Message`,
-  or `State` point at the module token in the route/domain declaration (for example `home` in
-  `"/" => home::Page` or `counter` in `domain counter = counter;`), not at the whole `routes!`
-  invocation.
+- Errors in a route table point at the relevant token in that declaration. Missing sibling lifecycle
+  functions such as `init`, `update`, `view`, `subscriptions`, `Message`, or `State` point at the
+  module token in the route/domain declaration (for example `home` in `"/" => home::Page` or
+  `counter` in `domain counter = counter;`), not at the whole `routes!` invocation.
 - Errors the macro can attribute to a referenced page or layout item name that module even when the
   generated wrapper is what ultimately fails.
 - Handler signature mismatches (`init`, `update`, `view`, `subscriptions`, guards, layout outlet
   views) use `#[diagnostic::on_unimplemented]` notes stating the expected parameter and return shape;
   a non-element `view` output reports that the type is not a valid view output and names the expected
-  facade `Element`/`View`. A layout missing `LayoutOwner` names the layout type, the missing trait, and gives
-  the implementation shape.
-- `asset!` errors include the logical path, the resolved filesystem path, and whether the file was
-  missing, unreadable, or had an unsupported form.
+  facade `Element`/`View`. A layout missing `LayoutOwner` names the layout type, the missing trait,
+  and the shape of the implementation.
 
 Generated code is not the primary diagnostic surface. Where possible the macro emits an explicit
 `compile_error!` with a primary span on user tokens instead of letting a type error surface inside
 the expansion.
 
-## Hook and asset errors
-
-Hook failures include the hook name, command, working directory, exit status, and last stderr lines.
-A missing command says whether it was expected on `PATH` or supplied by configuration.
-
-Asset pipeline failures name the asset, its source, its intended destination, and the operation that
-failed (hashing, copying, or manifest lookup). A release build that would emit a URL with no file
-behind it fails before the artifact is reported as built.
+## Build and bundle errors
 
 Cargo output is not swallowed or reformatted into a single opaque line. Sundae adds context around
-it and preserves its exit status.
+it and preserves its exit status. A target reports an error when Cargo fails, when the expected
+binary or wasm module was not produced, or when final assembly fails; `BundleArtifacts` is returned
+only after the output is assembled, so a failed bundle does not report a successful artifact.
+
+The web target logs a warning when `wasm-bindgen` is unavailable and it emits the raw wasm fallback;
+an actual wasm-bindgen invocation failure is a target error.
 
 ## Runtime diagnostics
 
@@ -133,8 +121,7 @@ Runtime failure is reserved for conditions that cannot be known statically:
 - not-found results from a guard follow the router’s redirect/deny policy;
 - failed storage or network work performed by application code is a typed message handled by its
   owner;
-- the development server may present a reload overlay for a compile or hook failure, but a release
-  build never contains a fallback state that pretends a missing page or asset is present.
+- a bundle never contains a fallback state that pretends a missing page is present.
 
 Platform features owned by the application (for example browser clipboard permissions) may degrade
 with a visible warning when unavailable at runtime, as handled by the application's own messages.

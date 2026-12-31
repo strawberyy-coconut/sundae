@@ -1,10 +1,15 @@
 # Sundae design
 
-> Status: early implementation · Design settled 2026-12-27 → 2026-12-29 · Milestones 1–3 implemented; milestone 4 core, asset declarations/manifest pipeline, hook/build library, target toolbox, native/web targets with dev supervision and browser history backend, generated `App` runtime/view/outlet glue and Driver integration from `routes!` shared/domain headers, native iced window hosting with a runnable starter UI, wasm-bindgen glue staging, browser iced WebGL hosting, owner subscriptions/full init effects, versioned external target process protocol v3, cross-platform process-tree cleanup, real-browser-verified WebGL hosting, and runnable native/web CLI starters implemented; `sundae-kit` and platform capability providers removed (D61, D62)
+> Status: early implementation · Reworked 2026-12-31: `sundae` is the routing and state library
+> for iced, and delivery targets plus the CLI are a downstream metaframework that consumes only the
+> public facade (D69). Assets are removed from the library and metaframework (D70); `HostedApp` is
+> the asset-free host contract that stays in the library (D71). Earlier milestone notes that
+> referenced `sundae-kit`, capability providers, assets, hooks, or a dev server are superseded.
 
-Sundae is a metaframework for [iced](https://github.com/iced-rs/iced): typed pages and layouts, an
-explicit route tree, app-owned shared state, logical assets, build hooks, and delivery targets for
-native and web.
+Sundae is an Elm-style routing and state library for [iced](https://github.com/iced-rs/iced): typed
+pages and layouts, an explicit route tree, app-owned shared state, commands, extractors, guards,
+and a history `Driver` boundary. A separate downstream metaframework hosts and bundles Sundae apps
+for native and web.
 
 The core is an Elm application: one owner per piece of state, messages that describe what happened,
 and effects represented as tasks rather than hidden mutation. Sundae keeps that model across pages,
@@ -15,24 +20,22 @@ persistent layouts, and application-wide state.
 | Document | What it owns |
 |---|---|
 | [Vision](vision.md) | Problem, goals, non-goals, and principles |
-| [Architecture](architecture.md) | Layers, dependency rules, and the shape of an application |
+| [Architecture](architecture.md) | Library layer, downstream metaframework, and the shape of an application |
 | [Runtime](runtime.md) | Messages, commands, tasks, subscriptions, and effect ordering |
 | [State](state.md) | Ownership, app-wide shared state, layout state, and platform I/O |
 | [Routing](routing.md) | The module-based route table, matchit matching, history, and navigation |
 | [Layouts](layouts.md) | Persistent layout instances, outlets, extractors, guards, and preservation |
 | [Pages](pages.md) | The page contract and page lifecycle |
-| [Assets](assets.md) | `asset!`, embed vs URL strategies, hashing, and dev/release behavior |
-| [Hooks](hooks.md) | `sundae.toml` hooks, watching, and build ordering |
 | [Diagnostics](diagnostics.md) | Build-time validation and readable failures |
 | [Crates](crates.md) | Crate boundaries, names, and dependency direction |
-| [Delivery targets](delivery/targets.md) | The target API, toolbox, and third-party targets |
-| [Native target](delivery/native.md) | Embedded desktop delivery |
-| [Web target](delivery/web.md) | wasm delivery, canvas rendering, and the dev server |
+| [Delivery targets](delivery/targets.md) | The downstream target contract and CLI |
+| [Native target](delivery/native.md) | Native host and bundle target |
+| [Web target](delivery/web.md) | wasm host and web bundle target |
 | [Decisions](decisions.md) | Settled calls and where their rationale lives |
 | [Hot reload](hot-reload.md) | Future target-independent hot-reload principle (not CLI or target-contract logic) |
 | [Open questions](open-questions.md) | Unresolved choices and prototype risks, grouped by area |
 | [Policy](policy.md) | iced pinning, Rust support, license, and contribution policy |
-| [Roadmap](roadmap.md) | Suggested implementation order |
+| [Roadmap](roadmap.md) | Current state and suggested next work |
 | [References](references.md) | Upstream projects and prior art |
 
 ## The application in one view
@@ -50,7 +53,10 @@ App
   └─ active page
         │
         ▼
-iced widgets, runtime, and target driver
+iced widgets and runtime
+        │
+        ▼
+host loop (application-owned or supplied by a downstream target)
 ```
 
 The route tree is also the layout tree and the state-ownership tree. A layout is an explicit block in
@@ -76,6 +82,10 @@ segments and captures without creating runtime instances.
   layouts or shared domains, and at most one navigation intent.
 - **Domain** — an independent Elm reducer inside app shared state, such as session, settings, or a
   user cache.
-- **Target** — the part that owns delivery: compilation profile, asset strategy, artifacts, dev
-  server, and run command.
-- **Driver** — the target-provided implementation of history, links, and external navigation.
+- **Driver** — the platform history boundary: an interface implemented by hosts (native window
+  history, browser history, or a test stack). The library owns the trait and `MemoryDriver`; real
+  platform drivers live in the downstream metaframework or application hosts.
+- **HostedApp** — the library's asset-free contract for an app that a host loop can create, visit,
+  update, and render. Generated `routes!` apps implement it; hosts drive it.
+- **Target** — a downstream metaframework crate that owns delivery: compiling an application and
+  producing a bundle folder. Targets never define routing or state semantics.

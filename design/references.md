@@ -30,14 +30,14 @@ every part of that project.
   Sundae’s first version keeps one application table because its route tree also carries layout
   ownership and extractor requirements.
 
-## Assets
+## Framework tooling and delivery
 
-- [Dioxus / Manganis](https://docs.rs/manganis) — `asset!` declarations, compile-time metadata, and a
-  build tool that hashes and copies declared assets into the web output.
-- [Topcoat assets](https://github.com/tokio-rs/topcoat) (`crates/topcoat-asset`) — logical asset
-  declarations with compile-time path checks, options, and a bundler that collects declarations from
-  the compiled application. The comparison between embedded application metadata and a runtime asset
-  manifest informs [Assets](assets.md).
+- [Dioxus](https://github.com/DioxusLabs/dioxus) — prior art for a Rust UI framework with an
+  Elm-like component model. Its `dx` CLI is an example of a CLI-heavy metaframework whose tooling
+  owns templates, dev serving, hot-patching, asset collection, and platform bundling. That weight is
+  tied to features Sundae does not own (its own runtime and hot-patch seam, linker-collected assets,
+  fullstack server functions, mobile bundlers); it informs the decision to keep the official Sundae
+  CLI a thin downstream `bundle` tool (D63, D69).
 
 ## Elm architecture and Rust
 
@@ -51,4 +51,4 @@ every part of that project.
 ## Names and availability
 
 Crate and organization name availability was checked on 2026-12-29. The check is historical context
-for the naming decision, not a guarantee about any future registry state. See [Crates](crates.md).
+for the naming decision, not a guarantee of any future registry state. See [Crates](crates.md).

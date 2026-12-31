@@ -1,109 +1,93 @@
 # Roadmap
 
-The order below proves the ownership and routing model before building delivery machinery around it.
-Each step should produce tests that the next step depends on.
+Sundae is now split into a library for iced and a downstream metaframework (D69). Assets are removed
+from both layers (D70), and the library's host seam is the asset-free `HostedApp` contract (D71).
+This page records what is implemented and the order for the next work; each step should produce
+tests the next step depends on.
 
-## 1. Route tree and driver core
+## Current state
 
-- Define a pure route-tree model with path scopes, layout nodes, pages, typed captures, wildcards,
-  and identity keys.
-- Implement `sundae-routing` path composition, capture parsing, matchit validation, and a
-  matchit-backed router wrapper; implement reverse routing and the active instance chain.
-- Define the `Driver` trait and an in-memory history driver with tests.
-- Implement common-prefix comparison, mount/unmount order, identity checks, and stale-result
-  rejection for page and layout instances.
-- No macros and no windowing yet. The tree is constructed directly in tests.
+The library is implemented and tested:
 
-## 2. State and command semantics
+- Route tree, `sundae-routing` path rules, matchit validation, reverse routing, and instance chains.
+- Commands, navigation intents, turn ordering, ancestor message waves, and stale-result rejection.
+- `routes!` route table macro with compile-fail coverage and generated runtime/view/subscription glue.
+- Layouts, extractors (`FromRef`, `Scope`, `Path<T>`, `PathTail`, `Query<T>`, `RouteInfo`), guards,
+  shared domains, and owner-scoped commands.
+- `Driver`/`HistoryAction`/`HistoryEvent`/`MemoryDriver`, `HostedApp`, `RuntimeApp`, and iced
+  `Task`/`Subscription` plumbing.
+- `examples/library`: a plain iced host depending only on `sundae` and `iced`.
 
-- Define owner-free command values carrying own tasks, upstream messages, and at most one navigation
-  intent.
-- Implement the synchronous drain and ordering rule: update, ancestor message waves, navigation,
-  then tasks and subscriptions. Add the wave cap, `try_batch` conflict error, and debug/release
-  conflict behavior.
-- Prove page, layout, and app-domain ownership with reducers that do not depend on iced widgets.
-- Use test-owned async channels to hold task results in flight for deterministic async tests.
-- Write tests for stale page results, shared work surviving navigation, guards seeing updated state,
-  and conflicting navigation intents.
+The downstream metaframework is implemented and tested:
 
-## 3. Explicit route table macro
+- `sundae-target`: dependency-free `Target` contract (`name`, `compile_target`, `validate`,
+  `bundle`), `BundleRequest`, `BundleArtifacts`, `Profile`, `Logger`.
+- `sundae-vanilla-target`: `NativeDriver`, iced window hosting, `run_app`/`WindowConfig`, headless
+  route check, and executable bundle output.
+- `sundae-web-target`: `WebDriver`/browser history, wasm iced WebGL hosting, `run_app`, wasm compile,
+  wasm-bindgen staging with raw-wasm fallback, and atomic static bundle assembly.
+- `sundae-cli`: `TargetRegistry`/`execute`/`run_and_print` library plus thin `sundae` binary with
+  `bundle`, `targets`, help, and version.
+- `examples/field-notes` split into `app`, `native`, and `web`, with the shared app crate depending
+  only on `sundae`.
 
-- Implement `routes!` for one root table with path scopes, layout blocks, pages, typed captures, and
-  guards.
-- Validate the complete table with a macro-time matchit probe and generate the runtime matchit
-  registration, closed route values, reverse routing, message wrappers, and extractor glue.
-- Add compile-fail tests for duplicate paths, matchit conflicts, invalid or untyped captures,
-  catch-alls in scopes, and ambiguous matches.
-- Mount real page and layout modules and prove that generated dispatch reaches the correct owner.
-- Keep the generated API small enough for rust-analyzer and readable in rustdoc.
+Removed and not planned to return inside the library: `sundae-kit`, platform capability traits and
+providers, the `sundae-build` hook engine, `sundae.toml` and target config tables, asset macros and
+strategies, the dev server/supervisor, and the external target process protocol (D61–D71).
 
-## 4. Layouts, extractors, and state sharing
+## 1. Library API audit
 
-- Implement layout blocks, outlets, generated message wrapping, and preservation across child
-  navigation.
-- Prototype and implement extractor dispatch: borrowed shared projections through `FromRef`,
-  `Scope<'_, Layout>` handles, typed `Path`/`Query` values, and guard/page/layout function adapters.
-- Add layout state, read-only descendant views, and typed messages to ancestor layouts.
-- Implement guards at scopes, layouts, and pages with `Allow`, `Redirect`, and `NotFound`, including
-  re-evaluation on preserved layouts, the 8-hop redirect limit, and development loop diagnostics.
-- Implement app shared state as user-composed domains with projection extractors.
-- Test route changes that keep, replace, and drop layouts, including dynamic captures, page
-  wildcards, and query-only changes.
-- Verify widget identity for common persistent chrome cases such as a scrollable sidebar around a
-  changing outlet.
+- Re-review the public `sundae` surface after the split: anything only the metaframework needed that
+  leaked into the facade, hidden `__private` items that downstream examples accidentally rely on,
+  and unused re-exports.
+- Settle the `HostedApp` name and shape; decide whether a host loop example belongs in rustdoc.
+- Add compile-fail coverage for the asset-free extractor set and the simplified `HostedApp::create`
+  signature.
+- Keep the facade description and rustdoc free of metaframework language: `sundae` is a library for
+  iced; targets are downstream.
 
-## 5. Native target
+## 2. Metaframework ergonomics
 
-- Implement `sundae-vanilla-target` with the host iced stack, embedding strategy, native history driver, and
-  restart-on-rebuild development.
-- Connect generated pages and layouts to a real window and widget tree using plain iced widgets.
-- Test asset dimensions and embedded image/font loading.
-- Prove that a small native app can be written using only the facade, route table, pages, layouts,
-  and iced widgets.
+- Decide whether a downstream umbrella crate is warranted now that `field-notes` depends on a target
+  crate directly.
+- Add a minimal third-party target fixture (a `Target` implemented outside the workspace and
+  registered through `sundae-cli`'s library API) to prove the contract is usable without the built-in
+  targets.
+- Revisit whether `NativeTarget::bundle` stays as a target once it only invokes Cargo and copies the
+  executable.
+- Keep wasm-bindgen staging and browser smoke coverage (`scripts/browser-smoke.py`) in CI when
+  browser tooling is present; verify the raw-wasm fallback warning path.
 
-## 6. Assets in release builds
+## 3. Future library features
 
-- Implement `asset!`, metadata parsing, logical descriptors, and compile-time missing-file errors.
-- Implement the native embed path and web URL descriptor path.
-- Build the pre-compile release manifest and content-hash pipeline, embedding identities and
-  emitting explicit Cargo rebuild dependencies for changed files and generated hook outputs.
-- Test incremental native and web release builds for source, hook-generated, and newly generated
-  assets, and verify that a failed copy never reports a successful artifact.
+Take these only after real applications show the need; each needs a written decision first:
 
-## 7. Web target
+- Reusable subtrees or multiple page mounts, with cross-table conflict and ancestor extractor rules.
+- Kept-alive pages, parallel outlets, or in-place layout updates when identity captures change.
+- Derive helpers for repeated `FromRef`/`Extractor`/`LayoutOwner` projections.
+- Cross-domain coordination helpers and a small `LoadState<T>` helper if the handwritten patterns
+  repeat.
+- Development inspection through an opt-in message observer.
 
-- Compile and run the same application through iced’s wasm/WebGL canvas path.
-- Generate the minimal hosting document, wasm-bindgen glue, and distribution directory.
-- Implement the browser history driver and same-application navigation.
-- Add the development server, unhashed development assets, rebuild orchestration, and reload channel.
-- Verify route restoration on reload, history back/forward, staging of assets, and honest failure
-  output when a rebuild fails.
-- Keep the web target on the public target API; no core route or state code should know it is web.
+## 4. Hot reload and delivery future work
 
-## 8. Hooks, target toolbox, and third-party targets
-
-- Extract the build/dev toolbox used by native and web into `sundae-target`.
-- Rewrite built-in targets on that API and test that they use no private path.
-- Implement `sundae-build` hook parsing, validation, DAG ordering, watching, process cleanup, the
-  pre-compile `build.rs` entry point, and manifests/stamps.
-- Forward raw `[target.<name>]` configuration tables to targets with target-owned validation before
-  Cargo.
-- Define and test the external target process protocol with a small non-Rust target fixture once the
-  built-in targets use only the public target API.
-- Add compile-fail and snapshot tests for target, extractor, and handler diagnostics.
-
-## 9. CLI and starter projects
-
-- Implement `sundae new` with a native starter and a native-plus-web starter.
-- Implement `sundae dev` and `sundae build` as thin coordinators over target implementations.
-- Ensure `cargo run` on native works without the CLI for projects without CLI-only hooks.
-- Verify generated projects build from a clean checkout and from an incremental edit.
+- Hot reload remains a standalone, target-independent design ([Hot reload](hot-reload.md)); the CLI
+  does not own it and the target contract does not include it.
+- Any development loop, static-file serving convention, or asset tooling for web apps belongs to
+  applications, downstream targets, or companion tools. If asset bundling ever returns as a
+  metaframework feature, it needs a real downstream delivery pipeline rather than a library
+  abstraction (D70).
+- Deployment, installers, and mobile/embedded targets remain out of scope until local bundles are
+  solid.
 
 ## Cross-cutting gates
 
+- `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all
+  --check`, and `./scripts/check-deps.sh`.
+- Library example builds with no target or CLI crate in its dependency tree; Field Notes app crate
+  depends only on `sundae`.
+- Native headless route check, vanilla bundle, web bundle, and browser smoke when Chromium is
+  available.
 - `trybuild` tests for generated trait and macro diagnostics.
-- Platform CI for process cleanup and path handling on Unix and Windows.
-- A small example application used by every target, so route, state, asset, and hook behavior is
-  exercised end to end rather than only in unit tests.
 - Documentation kept current with generated API names; design text does not promise syntax that the
   macros do not implement.

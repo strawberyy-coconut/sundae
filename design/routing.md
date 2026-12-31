@@ -184,7 +184,8 @@ not-found output, but layout nodes that did not match a page are not instantiate
 
 ## History and the Driver
 
-Navigation state is owned by the router. Platform history is hidden behind a target-provided driver:
+Navigation state is owned by the router. Platform history is hidden behind the `Driver` trait that
+the library defines and a host implements:
 
 ```rust
 pub trait Driver {
@@ -193,15 +194,20 @@ pub trait Driver {
     fn replace(&mut self, path: &str);
     fn back(&mut self);
     fn forward(&mut self);
-    fn subscribe(&self) -> Subscription<HistoryEvent>;
 }
 ```
 
-- The **web driver** reads the browser location, calls `history.pushState` and `replaceState`, and
-  turns `popstate` into external history events.
+- `MemoryDriver` is the library's in-memory implementation with explicit inspection, used in tests
+  and as the basis for `NativeDriver` in the downstream native target.
+- The **web driver** (`WebDriver` in the downstream web target, or an application-provided
+  equivalent) reads the browser location, calls `history.pushState` and `replaceState`, and turns
+  `popstate` into external history events.
 - The **native driver** keeps a path stack and cursor, with an optional deep-link source for the
   initial entry. Back and forward move the cursor and emit the same event type.
-- The **test driver** is an in-memory implementation with explicit inspection.
+
+`Driver` answers only “where is the location?” and “change the recorded location.” Events are not a
+trait method: drivers expose their own event queue (`MemoryDriver::take_events`), and the host folds
+each `HistoryEvent` back into the app through `HostedApp::handle_history_event`.
 
 The driver answers only “where is the location?” and “change the recorded location.” It does not
 parse routes, construct page state, or decide whether navigation is allowed.

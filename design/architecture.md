@@ -1,49 +1,64 @@
 # Architecture
 
-Sundae is a layer above iced. It supplies the application structure — routes, layouts, state
-composition, assets, and delivery — while iced supplies layout, widgets, events, and rendering.
+Sundae has two layers: a library for iced that supplies the application structure — routes, layouts,
+state composition, commands, and the host seam — and a downstream metaframework that supplies
+delivery. iced supplies layout, widgets, events, and rendering.
 
 ## Layering
 
 ```text
-                         application
-                 routes! / pages / layouts / state
-                              │
-        ┌─────────────────────┼─────────────────────┐
-        ▼                     ▼                     ▼
-   iced widgets        sundae-core            sundae-macros
-   (sundae::widget)    runtime, route tree,    routes!, asset!,
-                       commands, target API   generated glue
-        │                     │
-        └──────────┬──────────┘
-                   ▼
-         iced_core / iced_runtime / iced_widget
-                   │
-                   ▼
-       iced renderers and platform drivers
-
-   sundae-core and sundae-macros share sundae-routing:
-   path rules and matchit validation/matching
-
-   delivery is selected separately:
-   sundae-vanilla-target  → iced_wgpu / iced_tiny_skia, embedded assets
-   sundae-web-target     → iced wasm canvas path, wasm-bindgen, embedded hashed assets, dev server
+                              application
+                      routes! / pages / layouts / state
+                                    │
+                                    ▼
+        ┌─────────────────────────────────────────────────────┐
+        │  sundae (library for iced)                          │
+        │                                                     │
+        │  sundae (facade) ──► sundae-core (runtime)          │
+        │        │                   │                        │
+        │        ├──► sundae-macros (routes!)                 │
+        │        └──► sundae-routing (path rules, matchit)    │
+        │                                                     │
+        │  Driver + MemoryDriver, HostedApp, View/Element     │
+        └─────────────────────────────────────────────────────┘
+                                    ▲
+                                    │ public `sundae` API only
+        ┌─────────────────────────────────────────────────────┐
+        │  downstream metaframework                           │
+        │                                                     │
+        │  sundae-target (Target contract)                    │
+        │  sundae-vanilla-target (native host + bundle)       │
+        │  sundae-web-target (web host + bundle)              │
+        │  sundae-cli (TargetRegistry library + sundae bin)   │
+        └─────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+                    iced widgets / renderers / hosts
 ```
 
-The application's Rust code depends on the facade (`sundae`) and the route table. It does not choose
-a renderer, a bundler, or an asset strategy. Those are properties of the target build.
+The application's Rust code depends on the facade (`sundae`) and, when it wants a ready-made host,
+on a target crate. The library does not choose a renderer, a bundler, or a host. Those are
+properties of the application's host or of a downstream target build.
+
+The direction is enforced, not just documented: library crates never depend on metaframework
+crates, the metaframework depends on `sundae` directly and never on `sundae-core`,
+`sundae-macros`, or `sundae-routing`, and `sundae-target` is a dependency-free contract (D69, D71).
+`scripts/check-deps.sh` checks both the transitive and direct rules.
 
 ## Two kinds of boundaries
 
 Sundae has two boundaries that are easy to confuse:
 
-- **Logical application boundary** — owned by `sundae-core`. Pages, layouts, typed routes, state
-  domains, commands, and logical assets. The target API lives on top of the core in `sundae-target`.
-- **Delivery boundary** — owned by target crates. Compilation target and features, asset embedding
-  or URL generation, artifacts, development server, reload transport, and execution.
+- **Library boundary** — owned by `sundae`. The logical application model (pages, layouts, typed
+  routes, state domains, commands, extractors, guards) plus the seams a host needs: the history
+  `Driver` trait with `MemoryDriver`, and `HostedApp`, the asset-free contract a host uses to
+  create, visit, update, and render a generated app.
+- **Delivery boundary** — owned by the downstream metaframework. Compilation target and features,
+  iced window or wasm hosting, platform history drivers, static bundle assembly, and the CLI that
+  reports artifacts.
 
-The core does not know where bytes are stored or how a route is represented in a browser. A target
-does not know what a page or a state domain means.
+The library does not know where bytes are stored or how a route is represented in a browser. A
+target does not know what a page or a state domain means.
 
 ## The application tree
 
@@ -93,6 +108,21 @@ later as new messages. Shared and layout-owned state is never mutated through a 
 page; extractor inputs are borrowed read-only for the call. [Runtime](runtime.md) defines commands
 and ordering; [State](state.md) defines ownership.
 
+## The host seam
+
+A host is the code that owns the iced application loop and a platform history implementation. Two
+kinds exist:
+
+- **Application-owned host** — an ordinary iced `main` that implements `Driver` (or uses a supplied
+  one), creates the generated app through `HostedApp`, and drives `update_with_effects`, history
+  flushing/events, subscriptions, and `view`. `examples/library` is the reference.
+- **Target host** — the downstream `sundae-vanilla-target` and `sundae-web-target` provide
+  `run_app::<App>(...)` over the same `HostedApp` and `Driver` seams, plus platform drivers
+  (`NativeDriver`, `WebDriver`). The generated app does not know which host is driving it.
+
+`HostedApp` lives in the library because it describes the app side of the seam; the drivers, iced
+setup, and `run_app` live downstream because they are delivery (D71).
+
 ## Explicit topology
 
 The route table is one Rust declaration in a module:
@@ -132,17 +162,17 @@ changing the ownership model.
 
 ## Boundaries that stay clean
 
-- `sundae-core` does not depend on a target crate. It refers to history and URLs only through
-  target-provided interfaces.
-- Pages do not depend on the target. They return iced elements (built through `sundae::widget`) and
-  commands through the facade and core.
+- `sundae-core` does not depend on a target crate, iced widgets, or a renderer. It refers to history
+  only through the `Driver` trait.
+- Pages and layouts depend on the facade and iced widgets, never a target crate. They return owned
+  `View`/borrowed `Element` values and commands through the facade.
 - Layouts do not know child page types. They receive an already-mapped outlet element.
-- Targets do not define state or routing semantics. They provide drivers, assets, build pipelines,
-  and execution.
-- Views do not decide whether an asset is embedded or remote. They use logical assets and the target
-  resolves them.
-- Platform I/O is neither core nor target state: storage, HTTP, clipboard, and time belong to the
-  application's own platform crates. Targets own only delivery seams (D62).
+- Targets do not define state or routing semantics. They provide hosts, drivers, build invocation,
+  and artifact assembly, and use only the public `sundae` API.
+- Static files and platform I/O are neither library nor target state: storage, HTTP, clipboard,
+  time, and assets belong to the application's own platform code or crates (D62, D70).
+- `HostedApp` is the only host-facing trait in the library; it carries no environment, no asset
+  strategy, and no iced widget type.
 
 See [Crates](crates.md) for the concrete crate graph and [Delivery targets](delivery/targets.md) for
 the target contract.

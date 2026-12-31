@@ -13,6 +13,12 @@ change with the affected integration tested.
 The current design targets iced 0.14. The pin belongs in the workspace dependency and in the
 published compatibility statement.
 
+## Library and metaframework versions
+
+The `sundae` library can release independently of the downstream metaframework crates. Each
+metaframework release pins a compatible `sundae` version and the same iced pin, and the library
+never depends on a metaframework crate (D69).
+
 ## Rust support
 
 Sundae’s MSRV follows the MSRV of its pinned iced release. CI tests the MSRV and current stable.
@@ -24,8 +30,8 @@ Supported compilation targets for the first version:
 - native hosts on Linux, macOS, and Windows as supported by the pinned iced stack;
 - `wasm32-unknown-unknown` for the web target.
 
-Mobile, embedded, and other targets can reuse the target toolbox but are not part of the supported
-matrix until a target implements and tests them.
+Mobile, embedded, and other targets can be built on the downstream target contract but are not part
+of the supported matrix until a target implements and tests them.
 
 ## License and contributions
 

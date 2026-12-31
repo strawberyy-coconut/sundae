@@ -1,90 +1,57 @@
 # Native target
 
-> **Note (current implementation):** parts of this document are superseded by decisions D63–D68 in [Decisions](../decisions.md). The CLI is a target-agnostic bundle tool, `sundae-target` exposes only `Target::bundle`, targets produce a bundle folder with `assets/`, hooks are `build.rs`, assets are cwd/URL descriptors, and hot reload is a future target-independent design ([Hot reload](../hot-reload.md)).
+`sundae-vanilla-target` is a downstream metaframework crate that hosts and bundles the same Sundae
+application on a native desktop window. It depends on the library only through the public `sundae`
+facade (D69).
 
+## Hosting
 
-The native target produces a host executable that runs the same iced application the rest of Sundae
-builds. It is the simplest delivery path: no network server, no separate asset directory, and no
-cross-compilation toolchain unless the application chooses one.
+The target supplies the native iced runtime and windowing setup:
 
-## Build and assets
+- `run_app::<App>(WindowConfig::new("Title"))` builds a native iced application whose state is the
+  generated app plus a `NativeDriver`, drives each turn through `HostedApp`, flushes pending
+  history actions, and folds `NativeDriver` events back into the app.
+- `run` and `run_with_subscription` are low-level iced application helpers; `iced` is re-exported
+  for hosts that need widget or configuration types.
+- `WindowConfig` is a typed Rust builder (`title`, default `"Sundae"`); there is no config file
+  (D65).
+- `--headless` (or `SUNDAE_HEADLESS`) resolves the initial location through the same app without
+  opening a window and prints `resolved <location>` for CI checks.
 
-- Cargo builds the application binary for the host target.
-- The asset strategy is **Embed**. `asset!` values resolve to bytes and metadata in the executable.
-- Image, SVG, and font data referenced by views are loaded from embedded handles.
-- The final artifact is the executable. Copying it elsewhere keeps assets working.
-- No hashing or distribution directory is required because there are no external asset names to
-  cache. A content hash may still exist in the descriptor for diagnostics and change detection.
-
-Hooks that generate assets run before Cargo compilation so the generated files can be embedded.
-Hooks that generate Rust run through the build-script path. If no hooks or generated code are used,
-plain `cargo run` continues to work without the CLI.
+The native host does not copy an asset directory into the executable or beside it, and ships no
+storage, HTTP, TLS, clipboard, or clock providers (D62, D70). Applications own static files and
+platform I/O through their chosen crates (`ureq`/`reqwest`, `arboard`, `std::time`, and so on).
 
 ## Driver and startup
 
-The target supplies the native iced runtime and windowing setup. Navigation uses the in-memory
-`Driver`:
+`NativeDriver` is an in-process history stack over `sundae::MemoryDriver`:
 
-- the initial location comes from the configured start route, or an optional deep link;
-- `push`, `replace`, and `back`/`forward` update an in-memory history stack and cursor;
-- external navigation events, when a platform integration provides them, enter the same history
-  event path as browser history changes.
+- the initial location comes from the first non-flag command-line argument, or `/`;
+- `push`, `replace`, and `back`/`forward` update the stack and cursor;
+- back/forward and `external_navigation` queue `HistoryEvent`s, which the host folds back through
+  `handle_history_event`.
 
-A native application has no address bar, so its in-memory history is not visible outside the process.
-Desktop integrations may register a custom URL scheme or accept a path on launch; parsing that input
-ends at the same route resolver and guards as any other navigation.
+A native application has no address bar; desktop integrations that accept a path or custom URL on
+launch feed it through the same route resolver and guards as any other navigation.
 
-`sundae_vanilla_target::run_app::<App>()` is the standard native host. It creates `NativeDriver`, runs
-the generated app through `HostedApp`, flushes pending history actions, and
-folds `NativeDriver` events back into the app after each turn. Generated `src/main.rs` files only call
-this function; the host loop is not part of user code. Passing `--headless` (or setting
-`SUNDAE_HEADLESS`) resolves the initial location through the same app without opening a window and
-prints `resolved <location>` for CI checks.
+## Bundle
 
-## Development
+`NativeTarget` (name `vanilla`, `CompileTargetRequirement::Host`) invokes Cargo into an isolated
+`target/sundae-vanilla-target-build` directory, then copies the produced executable into the output
+folder (default `dist/vanilla` beside the manifest unless the CLI overrides it).
 
-`sundae dev` for native:
+`NativeTarget` fields are typed Rust builders: `package`, `binary`, `features`, and
+`no_default_features`. The request manifest must exist; `validate` fails early if it does not.
+`bundle()` returns `BundleArtifacts` containing the copied executable with `package` and `binary`
+metadata. No asset directory is copied.
 
-1. runs applicable hooks;
-2. builds the host binary;
-3. starts it;
-4. watches Rust and declared hook inputs;
-5. stops the old process and starts the rebuilt one when a relevant file changes.
-
-Restarting resets in-memory application state, which is the honest behavior for a rebuilt binary.
-Persistent state requires the application's own storage code (D62). Asset-only changes that are embedded still
-require rebuilding the binary because the bytes live inside it; unhashed development URL behavior is
-a web concern.
-
-Child process cleanup follows the same rule as hooks: the CLI owns the process tree (a POSIX process
-group on Unix, a Job Object on Windows) and does not leave a stale application or background child
-running after a failed build, rebuild, or exit.
-
-## Platform I/O
-
-The native target supplies the iced runtime, windowing, and history driver. It ships no storage,
-HTTP, TLS, clipboard, or clock providers (D62). Applications that need them depend on the crates
-they prefer (`ureq` or `reqwest` with the TLS stack they choose, `arboard`, `std::time`, and so on),
-wrapping target differences themselves when the same domain must also run on the web.
-
-Accessibility is whatever iced and the platform windowing integration provide. Sundae does not
-promise a platform accessibility tree beyond that stack.
-
-The generated native starter's window liveness/title check is display-gated on
-`DISPLAY`/`WAYLAND_DISPLAY` and skips cleanly without a display.
-
-## Configuration and outputs
-
-Native configuration covers window title and initial size, start route, optional deep-link input,
-and development run behavior. The exact keys are target-owned: the native target deserializes its
-`[target.vanilla]` table, applies defaults, and rejects unknown keys before hooks or Cargo start.
-
-The target produces the executable path and a record of embedded asset inputs. It does not claim a
-web-style distribution directory or dev server.
+A native bundle is intentionally small: once the executable is copied there is nothing else to
+assemble. Development without the CLI is ordinary `cargo run` (optionally with `cargo watch` or an
+editor task); the CLI has no dev server, watcher, or supervisor (D63, D64).
 
 ## Deferred
 
 - Installers, code signing, and app bundles.
-- Hot reload that preserves process state. Restart-on-rebuild is the supported model.
-- Mobile and embedded-native targets. They can reuse the target toolbox but have different windowing
-  and asset constraints.
+- Hot reload or restart-on-rebuild supervision in the CLI; the latter is ordinary external tooling.
+- Mobile and embedded-native targets; they would be new downstream targets with their own hosts.
+- Accessibility beyond what iced and the platform windowing integration provide.

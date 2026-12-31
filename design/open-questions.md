@@ -6,10 +6,6 @@ Settled calls are indexed in [Decisions](decisions.md).
 
 ## Route tree and generated API
 
-- **Generated runtime glue entry point.** Settled by D43: `routes!` accepts a top-level `shared = Type;`
-  header and `domain field = module;` registrations and generates the `App` runtime, typed message
-  envelopes, and extractor context. Remaining follow-ups are the `init` command channels beyond tasks
-  and generated owner subscriptions rather than the entry-point shape.
 - **Duplicate layout types on one chain.** `Scope<module::Layout>` identifies an ancestor by layout
   module type. Mounting the same layout type twice in one ancestor chain would make that extractor
   ambiguous. Decide whether the route macro rejects duplicate layout types along a chain or whether
@@ -53,42 +49,38 @@ Settled calls are indexed in [Decisions](decisions.md).
   consume ordinary messages through an opt-in observer without requiring owners to adopt a special
   trait; its API is deferred.
 
-## Assets
+## Library and metaframework boundary
 
-- **Remote assets and optional assets.** Integrity checksums, fetch policy, fallback, and
-  `option_asset!` need a concrete API. Local root-relative declarations are the v1 surface.
-- **Generated asset ergonomics.** The first manifest stage accepts explicit logical declarations or
-  walks the configured `[app] assets` root (D37); hook outputs expose many files through a generated
-  manifest or Rust module of asset declarations whose exact constant/module shape is still open.
-- **Runtime-only URL manifest.** The baseline embeds hashes from a pre-compile manifest. If
-  asset-only web redeploys become important, a runtime manifest mode needs a matched-pair deployment
-  contract; it is deferred.
-- **Asset path extensions.** Module-relative paths, aliases, and per-asset strategy overrides are
-  deferred beyond root-relative declarations.
-
-## Hooks and build tooling
-
-- **Long-running hook readiness protocol.** Readiness currently comes from process liveness plus
-  declared outputs appearing or changing, with a timeout; an explicit readiness or structured-log
-  protocol over stdout/stdio remains deferred.
+- **`HostedApp` name and shape.** The asset-free host contract stays in the library for now (D71).
+  Whether the name should change, and what it would take to move it downstream, is open until a
+  second host implementation exercises it. Moving it down would require a supported public
+  integration surface instead of the hidden `AppHandle` machinery.
+- **Umbrella crate vs direct target dependencies.** Today applications depend on `sundae` plus one
+  target crate (`sundae-vanilla-target` or `sundae-web-target`). A downstream umbrella crate
+  (working name `sundae-app`) could re-export the hosts behind target cfgs, or the current direct
+  dependencies may be clearer; decide after real apps and a third-party target exist.
+- **Workspace paths.** The target and CLI crates live under `crates/` and `crates/sundae-targets/`.
+  Moving them into a `metaframework/` directory is cosmetic; keep unless the workspace grows.
+- **Static files for web apps.** Bundles copy no asset directory (D70). Applications serve or fetch
+  their own static files; whether a documented convention (for example a `static/` folder copied by
+  an application script or a downstream dev tool) is worth adding will follow real applications.
+- **Native `bundle` after assets.** Once `NativeTarget::bundle` is only “Cargo build + copy the
+  executable,” it is close to redundant with `cargo build`. Keep it as the uniform target contract
+  unless real use shows the web target is the only one that needs bundling.
 
 ## Targets
 
-- **External target protocol evolution.** JSON-lines protocol v3 is implemented with handshake
-  (compile target and asset strategies only), build/dev requests carrying raw target configuration,
-  logs, artifacts, structured errors, and `stop`/cleanup (D50, D62). Reload streaming and further
-  protocol version evolution remain deferred.
-- **Project-linked target orchestration ergonomics.** The initial library API is `TargetRegistry` +
-  `execute_with_registry` (D40); ergonomics for registering a linked target from an xtask or
-  custom runner still follow real third-party use.
-- **Deployment.** `run` is local. Installers, remote deployment, and hosted-dev previews are not in
-  scope until local delivery is solid.
+- **Project-linked target ergonomics.** The library API is `TargetRegistry` + `execute`; ergonomics
+  for registering a linked third-party target from an xtask or custom runner still follow real
+  third-party use. There is no external process protocol (D64).
+- **Deployment.** Targets are local bundle tools. Installers, remote deployment, and hosted-dev
+  previews are not in scope until local bundling is solid.
 
 ## Application platform I/O
 
-- **Cross-target I/O ergonomics.** Sundae ships no capability traits, providers, or widget kit (D61,
-  D62): applications use iced widgets directly and choose their own platform crates (`gloo`,
-  `web-sys`, `ureq`, `arboard`, and so on), wrapping them in `cfg`-selected functions or an
-  application-owned module when code is shared between native and web. Whether a documented pattern
-  or tiny example helper is warranted will follow real applications; no framework capability layer
-  is planned.
+- **Cross-target I/O ergonomics.** Sundae ships no capability traits, providers, widget kit, or
+  asset abstraction (D61, D62, D70): applications use iced widgets directly and choose their own
+  platform crates (`gloo`, `web-sys`, `ureq`, `arboard`, and so on), wrapping them in `cfg`-selected
+  functions or an application-owned module when code is shared between native and web. Whether a
+  documented pattern or tiny example helper is warranted will follow real applications; no framework
+  capability layer is planned.
