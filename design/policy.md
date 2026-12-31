@@ -13,11 +13,11 @@ change with the affected integration tested.
 The current design drivers iced 0.14. The pin belongs in the workspace dependency and in the
 published compatibility statement.
 
-## Library and metaframework versions
+## Library and driver versions
 
-The `sundae` library can release independently of the downstream metaframework crates. Each
-metaframework release pins a compatible `sundae` version and the same iced pin, and the library
-never depends on a metaframework crate (D69).
+The `sundae` library can release independently of the downstream driver crates. Each driver release
+pins a compatible `sundae` version and the same iced pin, and the library never depends on a driver
+crate (D69).
 
 ## Rust support
 
@@ -30,8 +30,8 @@ Supported compilation drivers for the first version:
 - native hosts on Linux, macOS, and Windows as supported by the pinned iced stack;
 - `wasm32-unknown-unknown` for the web driver.
 
-Mobile, embedded, and other drivers can be built on the downstream driver contract but are not part
-of the supported matrix until a driver implements and tests them.
+Mobile, embedded, and other platform hosts can be added as downstream drivers but are not part of
+the supported matrix until a driver implements and tests them.
 
 ## License and contributions
 

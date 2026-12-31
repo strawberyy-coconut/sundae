@@ -8,8 +8,8 @@ usually rebuilt differently in every project, and the seams between a persistent
 and app-wide state are where the subtle bugs live.
 
 Sundae owns that application layer as a library for iced. It does not replace iced, and it does not
-grow into a build system: delivery (hosting, bundling, and a CLI) is a separate, downstream
-metaframework made of platform drivers that consume the library's public API.
+grow into a build system: hosting and platform history live in small downstream driver crates that
+consume the library's public API. Sundae ships no bundler and no CLI.
 
 ## The pitch
 
@@ -57,9 +57,9 @@ a build script happens to discover.
   commands, extractors, guards, subscriptions, the history `History` trait with `MemoryHistory`, and
   the host-facing `HostedApp` contract. Applications can depend on this alone and host it in an
   ordinary iced `main` (a custom driver).
-- **The downstream metaframework.** Native and web delivery drivers (hosting, platform history
-  implementations, wasm-bindgen staging, bundle folders) and the thin `bundle` CLI. It depends on
-  `sundae` through its public API only, and never leaks back into the library.
+- **Downstream platform drivers.** Native and web host crates (iced hosting and platform history
+  implementations). They depend on `sundae` through its public API only, and never leak back into the
+  library. Their only planned future feature is persistent state storage via a library-defined trait.
 
 ## Goals
 
@@ -73,9 +73,9 @@ a build script happens to discover.
   results are checked by Rust. Unsupported combinations fail during compilation.
 - **A small host seam.** `History` and `HostedApp` are the only things a host needs to implement or
   drive; everything else about a platform stays out of the library.
-- **Drivers own delivery, downstream.** Native and web differ in bundling, hosting, and process
-  model. The library owns the logical app and does not pretend those differences do not exist; the
-  metaframework owns them without being able to change the app model.
+- **Drivers own platform integration, downstream.** Native and web differ in window or canvas
+  hosting and history behavior. The library owns the logical app and does not pretend those
+  differences do not exist; the drivers own them without being able to change the app model.
 - **Ordinary Rust where it helps.** Pages and layout modules are normal modules with ordinary
   functions and types. Macros generate wiring, not a separate language for page logic.
 
@@ -91,11 +91,10 @@ a build script happens to discover.
 - A platform capability layer for storage, HTTP, clipboard, or time. Application code and platform
   crates such as `gloo`, `web-sys`, `ureq`, or `arboard` own that I/O; Sundae owns only the seams its
   own invariants need: the history `History` trait and the host contract.
-- A framework asset abstraction. Applications own static files and how they are loaded or fetched;
-  bundles copy no asset directory (D70).
-- A CLI-heavy build tool (project templates, dev server, watcher, reload, config file). Delivery
-  tooling belongs to the downstream metaframework, whose official CLI stays a driver-agnostic
-  `bundle` tool (D63, D69).
+- A framework asset abstraction. Applications own static files and how they are loaded or fetched
+  (D70).
+- A bundler or CLI-heavy build tool (bundles, project templates, dev server, watcher, reload, config
+  file). Cargo and ordinary application tooling own builds and serving (D80).
 - Generic framework scopes or dependency-injection containers. The owners are the app, layouts, and
   pages.
 
@@ -109,9 +108,8 @@ a build script happens to discover.
    all come from the same declared tree.
 4. **Build-time failures beat runtime surprises.** Invalid topology and bad parameters fail before
    an application is built.
-5. **The library is complete without the metaframework.** `sundae` compiles and runs in an ordinary
-   iced application with no driver or CLI crate; the metaframework is one consumer of its public
-   API.
+5. **The library is complete without a driver.** `sundae` compiles and runs in an ordinary
+   iced application with no driver crate; drivers are optional hosts that consume its public API.
 6. **Generated code stays closed.** Dispatch uses typed enums and monomorphized calls, not
    `inventory`, linker sections, `Box<dyn Any>` downcasts, or runtime route registration.
 

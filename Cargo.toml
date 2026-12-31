@@ -2,9 +2,7 @@
 resolver = "3"
 members = [
     "crates/sundae",
-    "crates/sundae-cli",
     "crates/sundae-core",
-    "crates/sundae-driver",
     "crates/sundae-drivers/vanilla",
     "crates/sundae-drivers/web",
     "crates/sundae-macros",
@@ -32,16 +30,11 @@ proc-macro2 = "1"
 quote = "1"
 serde = { version = "1", features = ["derive"] }
 serde_urlencoded = "0.7"
-serde_json = "1"
 sundae = { path = "crates/sundae" }
 sundae-core = { path = "crates/sundae-core" }
 sundae-macros = { path = "crates/sundae-macros" }
-sundae-driver = { path = "crates/sundae-driver" }
-sundae-vanilla-driver = { path = "crates/sundae-drivers/vanilla" }
-sundae-web-driver = { path = "crates/sundae-drivers/web" }
 sundae-routing = { path = "crates/sundae-routing" }
 syn = { version = "2", features = ["full", "extra-traits", "visit-mut"] }
-toml = "0.8"
 trybuild = "1"
 js-sys = "0.3"
 wasm-bindgen = "0.2"

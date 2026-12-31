@@ -1,9 +1,9 @@
 # Roadmap
 
-Sundae is now split into a library for iced and a downstream metaframework (D69). Assets are removed
-from both layers (D70), and the library's host seam is the asset-free `HostedApp` contract (D71).
-This page records what is implemented and the order for the next work; each step should produce
-tests the next step depends on.
+Sundae is split into a library for iced and lean downstream platform drivers (D69). Assets are
+removed from both layers (D70), the library's host seam is the asset-free `HostedApp` contract
+(D71), and bundling plus the CLI are removed (D80). This page records what is implemented and the
+order for the next work; each step should produce tests the next step depends on.
 
 ## Current state
 
@@ -17,47 +17,43 @@ The library is implemented and tested:
 - `History`/`HistoryAction`/`HistoryEvent`/`MemoryHistory`, `HostedApp`, `RuntimeApp`, and iced
   `Task`/`Subscription` plumbing.
 - `examples/field-notes/iced`: a custom iced host depending on `field-notes-app`, `sundae`, and
-  `iced`, with no delivery crate in its tree.
+  `iced`, with no driver crate in its tree.
 
-The downstream metaframework is implemented and tested:
+The platform drivers are implemented and tested:
 
-- `sundae-driver`: dependency-free `Driver` contract (`name`, `compile_target`, `validate`,
-  `bundle`), `BundleRequest`, `BundleArtifacts`, `Profile`, `Logger`.
-- `sundae-vanilla-driver`: `NativeHistory`, iced window hosting, `run_app`/`WindowConfig`, headless
-  route check, and executable bundle output.
-- `sundae-web-driver`: `WebDriver`, `WebHistory`/browser history backends, wasm iced WebGL hosting, `run_app`, wasm compile,
-  wasm-bindgen staging with raw-wasm fallback, and atomic static bundle assembly.
-- `sundae-cli`: `DriverRegistry`/`execute`/`run_and_print` library plus thin `sundae` binary with
-  `bundle`, `drivers`, help, and version.
+- `sundae-vanilla-driver`: `NativeHistory`, iced window hosting, `run_app`/`WindowConfig`, and
+  headless route check.
+- `sundae-web-driver`: `WebHistory`/browser history backends and wasm iced WebGL hosting with
+  `run_app`.
 - `examples/field-notes` split into `app`, `iced`, `native`, and `web`, with the shared app crate
-  depending only on `sundae`.
+  depending only on `sundae` and the web launcher owning its static hosting files.
 
 Removed and not planned to return inside the library: `sundae-kit`, platform capability traits and
-providers, the `sundae-build` hook engine, `sundae.toml` and driver config tables, asset macros and
-strategies, the dev server/supervisor, and the external driver process protocol (D61–D72).
+providers, the `sundae-build` hook engine, `sundae.toml` and config tables, asset macros and
+strategies, the dev server/supervisor, the external driver process protocol, bundling, the bundle
+CLI, and the generic delivery-driver contract (D61–D72, D80).
 
 ## 1. Library API audit
 
-- Re-review the public `sundae` surface after the split: anything only the metaframework needed that
-  leaked into the facade, hidden `__private` items that downstream examples accidentally rely on,
-  and unused re-exports.
+- Re-review the public `sundae` surface: anything only a platform driver needed that leaked into the
+  facade, hidden `__private` items that downstream examples accidentally rely on, and unused
+  re-exports.
 - Settle the `HostedApp` name and shape; decide whether a host loop example belongs in rustdoc.
 - Add compile-fail coverage for the asset-free extractor set and the simplified `HostedApp::create`
   signature.
-- Keep the facade description and rustdoc free of metaframework language: `sundae` is a library for
-  iced; drivers are downstream.
+- Keep the facade description and rustdoc free of platform-driver language: `sundae` is a library
+  for iced; drivers are downstream.
 
-## 2. Metaframework ergonomics
+## 2. Driver boundary
 
+- Keep driver crates lean: hosting + `History` now, with persistent state storage as the only
+  planned future driver feature.
+- Design the persistent state storage trait in the library (following the `History` pattern) only
+  when real applications need it; platform drivers then implement it.
 - Decide whether a downstream umbrella crate is warranted now that `field-notes` depends on a driver
   crate directly.
-- Add a minimal third-party driver fixture (a `Driver` implemented outside the workspace and
-  registered through `sundae-cli`'s library API) to prove the contract is usable without the built-in
-  drivers.
-- Revisit whether `VanillaDriver::bundle` stays as a driver once it only invokes Cargo and copies the
-  executable.
-- Keep wasm-bindgen staging and browser smoke coverage (`scripts/browser-smoke.py`) in CI when
-  browser tooling is present; verify the raw-wasm fallback warning path.
+- Keep the Field Notes web launcher's app-owned HTML/bootstrap and manual build instructions working
+  as the reference for hosting without a bundler.
 
 ## 3. Future library features
 
@@ -70,25 +66,22 @@ Take these only after real applications show the need; each needs a written deci
   the handwritten patterns repeat.
 - Development inspection through an opt-in message observer.
 
-## 4. Hot reload and delivery future work
+## 4. Hot reload and future work
 
-- Hot reload remains a standalone, driver-independent design ([Hot reload](hot-reload.md)); the CLI
-  does not own it and the driver contract does not include it.
+- Hot reload remains a standalone, driver-independent design ([Hot reload](hot-reload.md)); drivers
+  do not own it.
 - Any development loop, static-file serving convention, or asset tooling for web apps belongs to
-  applications, downstream drivers, or companion tools. If asset bundling ever returns as a
-  metaframework feature, it needs a real downstream delivery pipeline rather than a library
-  abstraction (D70).
-- Deployment, installers, and mobile/embedded drivers remain out of scope until local bundles are
-  solid.
+  applications or companion tools. Bundling is out of scope (D80).
+- Persistent state storage remains the only planned driver feature; deployment, installers, and
+  mobile/embedded hosts are out of scope until needed.
 
 ## Cross-cutting gates
 
-- `cargo test --workspace`, `cargo clippy --workspace --all-drivers -- -D warnings`, `cargo fmt --all
+- `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all
   --check`, and `./scripts/check-deps.sh`.
-- Field Notes app crate depends only on `sundae`; its custom iced launcher builds with no driver or
-  CLI crate in its dependency tree.
-- Native headless route check, vanilla bundle, web bundle, and browser smoke when Chromium is
-  available.
+- Field Notes app crate depends only on `sundae`; its custom iced launcher builds with no driver
+  crate in its dependency tree.
+- Native headless route check and web example wasm check when the target is available.
 - `trybuild` tests for generated trait and macro diagnostics.
 - Documentation kept current with generated API names; design text does not promise syntax that the
   macros do not implement.

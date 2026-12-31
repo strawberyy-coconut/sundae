@@ -1,8 +1,9 @@
 # Architecture
 
 Sundae has two layers: a library for iced that supplies the application structure — routes, layouts,
-state composition, commands, and the host seam — and a downstream metaframework of platform drivers
-that supplies delivery. iced supplies layout, widgets, events, and rendering.
+state composition, commands, and the host seam — and a small downstream layer of platform drivers
+that supplies native and web hosting plus platform history. iced supplies layout, widgets, events,
+and rendering.
 
 ## Layering
 
@@ -24,12 +25,10 @@ that supplies delivery. iced supplies layout, widgets, events, and rendering.
                                     ▲
                                     │ public `sundae` API only
         ┌─────────────────────────────────────────────────────┐
-        │  downstream metaframework (platform drivers)        │
+        │  downstream platform drivers                        │
         │                                                     │
-        │  sundae-driver (Driver contract)                    │
-        │  sundae-vanilla-driver (native host + bundle)       │
-        │  sundae-web-driver (web host + bundle)              │
-        │  sundae-cli (DriverRegistry library + sundae bin)   │
+        │  sundae-vanilla-driver (native host + history)      │
+        │  sundae-web-driver (web host + browser history)     │
         └─────────────────────────────────────────────────────┘
                                     │
                                     ▼
@@ -37,13 +36,13 @@ that supplies delivery. iced supplies layout, widgets, events, and rendering.
 ```
 
 The application's Rust code depends on the facade (`sundae`) and, when it wants a ready-made host,
-on a driver crate. The library does not choose a renderer, a bundler, or a host. Those are
-properties of the application's host or of a downstream driver build.
+on a driver crate. The library does not choose a renderer or a host. Building and serving are
+ordinary Cargo/application concerns; Sundae ships no bundler and no CLI (D80).
 
-The direction is enforced, not just documented: library crates never depend on metaframework
-crates, the metaframework depends on `sundae` directly and never on `sundae-core`,
-`sundae-macros`, or `sundae-routing`, and `sundae-driver` is a dependency-free contract (D69, D71).
-`scripts/check-deps.sh` checks both the transitive and direct rules.
+The direction is enforced, not just documented: library crates never depend on driver crates, and
+drivers depend on `sundae` directly and never on `sundae-core`, `sundae-macros`, or
+`sundae-routing` (D69, D71). `scripts/check-deps.sh` checks both the transitive and direct rules
+and rejects build/bundle/server logic inside driver sources.
 
 ## Two kinds of boundaries
 
@@ -53,9 +52,9 @@ Sundae has two boundaries that are easy to confuse:
   routes, root state scope, commands, extractors, guards) plus the seams a host needs: the history
   `History` trait with `MemoryHistory`, and `HostedApp`, the asset-free contract a host uses to
   create, visit, update, and render a generated app.
-- **Delivery boundary** — owned by the downstream metaframework's drivers. Compilation target and
-  features, iced window or wasm hosting, platform history implementations, static bundle assembly,
-  and the CLI that reports artifacts.
+- **Platform boundary** — owned by downstream drivers. Iced window or wasm hosting, typed host
+  configuration, and platform history implementations. The only planned future driver feature is
+  persistent state storage via a library-defined trait.
 
 The library does not know where bytes are stored or how a route is represented in a browser. A
 driver does not know what a page or root state scope means.
@@ -113,8 +112,8 @@ and ordering; [State](state.md) defines ownership.
 A host is the code that owns the iced application loop and a platform history implementation. Two
 kinds exist:
 
-- **Custom driver (application-owned host)** — an ordinary iced `main` that implements `History`
-  (or uses a supplied one), creates the generated app through `HostedApp`, and drives
+- **Custom host (application-owned)** — an ordinary iced `main` that implements `History` (or uses
+  a supplied one), creates the generated app through `HostedApp`, and drives
   `update_with_history`, history flushing/events, subscriptions, and `view`.
   `examples/field-notes/iced` is the reference.
 - **Platform driver** — the downstream `sundae-vanilla-driver` and `sundae-web-driver` provide
@@ -123,8 +122,9 @@ kinds exist:
   driving it.
 
 `HostedApp` lives in the library because it describes the app side of the seam; the history
-implementations, iced setup, and `run_app` live downstream because they are delivery (D71). The
-delivery contract trait is `sundae_driver::Driver`, implemented by each driver crate (D72).
+implementations, iced setup, and `run_app` live downstream because they are platform integration
+(D71). Drivers are lean: hosting and `History`, with persistent state storage as the only planned
+additional responsibility.
 
 ## Explicit topology
 
@@ -172,12 +172,12 @@ changing the ownership model.
 - Pages and layouts depend on the facade and iced widgets, never a driver crate. They return owned
   `View`/borrowed `Element` values and commands through the facade.
 - Layouts do not know child page types. They receive an already-mapped outlet element.
-- Drivers do not define state or routing semantics. They provide hosts, platform history
-  implementations, build invocation, and artifact assembly, and use only the public `sundae` API.
+- Drivers do not define state or routing semantics. They provide hosts and platform history
+  implementations (and later persistent state storage), and use only the public `sundae` API.
 - Static files and platform I/O are neither library nor driver state: storage, HTTP, clipboard,
   time, and assets belong to the application's own platform code or crates (D62, D70).
 - `HostedApp` is the only host-facing trait in the library; it carries no environment, no asset
   strategy, and no iced widget type.
 
-See [Crates](crates.md) for the concrete crate graph and [Delivery drivers](delivery/drivers.md) for
-the driver contract.
+See [Crates](crates.md) for the concrete crate graph and [Platform drivers](delivery/drivers.md) for
+the driver boundary.

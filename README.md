@@ -4,9 +4,9 @@ Sundae is an Elm-style routing and state library for [iced](https://github.com/i
 typed pages and layouts, an explicit route tree, app-owned shared state, commands, extractors,
 guards, and the history `History` boundary.
 
-Delivery is a separate, downstream metaframework: platform **drivers** (native and web) and a thin
-`bundle` CLI. The library never depends on those crates, and the metaframework consumes only the
-public `sundae` facade.
+Platform **driver** crates provide thin native and web hosts, the platform history implementations,
+and (in the future) persistent state storage. They consume only the public `sundae` facade. Sundae
+does not bundle applications and ships no CLI; Cargo and ordinary application tooling own builds.
 
 Sundae is in early implementation. The design lives in [`design/`](design/README.md).
 
@@ -21,32 +21,28 @@ Sundae is in early implementation. The design lives in [`design/`](design/README
 | [`sundae-macros`](crates/sundae-macros) | The `routes!` topology macro: validation and hidden generated runtime glue |
 | [`sundae-routing`](crates/sundae-routing) | Restricted path grammar, normalization, `PathTail`, reverse routing, and the matchit-backed router |
 
-### Downstream metaframework
+### Platform drivers
 
 | Crate | Role |
 |---|---|
-| [`sundae-driver`](crates/sundae-driver) | Driver contract only: `Driver` (`name`, `compile_target`, `validate`, `bundle`), `BundleRequest`, `BundleArtifacts`, `DriverError`, `Logger`, profiles |
-| [`sundae-vanilla-driver`](crates/sundae-drivers/vanilla) | Native driver: `NativeHistory`, iced window hosting (`run_app(WindowConfig)`), and `bundle()` (executable output folder) |
-| [`sundae-web-driver`](crates/sundae-drivers/web) | Web driver: `WebHistory`/browser history backends, wasm iced hosting, and `WebBuild` (wasm + wasm-bindgen staging + static bundle folder) |
-| [`sundae-cli`](crates/sundae-cli) | Driver-agnostic bundle tool: library (`DriverRegistry::register`, `execute`, `run_and_print`) and thin `sundae` binary registering the built-in drivers |
+| [`sundae-vanilla-driver`](crates/sundae-drivers/vanilla) | Native host: `NativeHistory`, `WindowConfig`, and iced window hosting (`run_app`) |
+| [`sundae-web-driver`](crates/sundae-drivers/web) | Browser host: `WebHistory`/browser history backends and wasm iced hosting (`run_app`) |
 
 Rules enforced by [`scripts/check-deps.sh`](scripts/check-deps.sh):
 
-- `sundae-core` never depends on drivers, the CLI, macros, renderers, or asset/web crates.
-- The library facade `sundae` never depends on the metaframework.
-- Drivers and CLI are downstream: they depend on the `sundae` facade and never directly on
+- `sundae-core` never depends on drivers, macros, renderers, or asset/web crates.
+- The library facade `sundae` never depends on driver crates.
+- Drivers are downstream: they depend on the `sundae` facade and never directly on
   `sundae-core`, `sundae-macros`, or `sundae-routing`.
-- `sundae-driver` is a dependency-free contract; the CLI is a tool, not a runner: no dev server,
-  watcher, reload, session loop, templates, or config file.
-- Drivers are configured with typed Rust builders (`WindowConfig`, `WebBuild`, `VanillaDriver`),
-  never a config file.
+- Drivers host applications and provide platform history (and later persistent state storage only).
+  They do not compile, bundle, or serve applications, and there is no CLI or config file.
 - The library owns no asset abstraction; applications own static files and platform I/O.
 
 ## Example
 
 - [`examples/field-notes`](examples/field-notes) — one shared app crate consumed unchanged by three
   launchers: `native` (`sundae-vanilla-driver`), `web` (`sundae-web-driver`), and `iced` (a custom
-  iced host with a hand-written `History` implementation and no delivery crate).
+  iced host with a hand-written `History` implementation and no driver crate).
 
 ## Development
 
@@ -56,20 +52,17 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ./scripts/check-deps.sh
 
-# Custom iced launcher (Field Notes; no driver or CLI crates)
+# Custom iced launcher (Field Notes; no driver crate)
 cargo run --manifest-path examples/field-notes/iced/Cargo.toml
 
 # Native app (Field Notes)
 cargo run --manifest-path examples/field-notes/native/Cargo.toml
 # Headless route check
 cargo run --manifest-path examples/field-notes/native/Cargo.toml -- --headless /notes/2
-
-# Bundles (output folders contain the app artifacts; no assets directory is copied)
-cargo run -p sundae-cli --bin sundae -- bundle --driver vanilla \
-  --manifest-path examples/field-notes/native/Cargo.toml
-cargo run -p sundae-cli --bin sundae -- bundle --driver web \
-  --manifest-path examples/field-notes/web/Cargo.toml
 ```
+
+The web launcher owns its wasm build and hosting document; see
+[`examples/field-notes/web/README.md`](examples/field-notes/web/README.md).
 
 ## License
 

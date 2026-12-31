@@ -1,8 +1,9 @@
 # Crates
 
 Sundae is a workspace of focused crates in two layers. The library layer is what applications
-depend on; the downstream layer is a metaframework of platform drivers that host and bundle Sundae
-apps through the library's public API.
+depend on; the downstream layer is a small set of platform drivers that host Sundae apps and
+provide platform history through the library's public API. Drivers do not bundle applications and
+there is no CLI.
 
 ## Names and layout
 
@@ -12,16 +13,13 @@ crates/
   sundae-core       route runtime, commands, state ownership, History, HostedApp
   sundae-routing    path rules, capture parsing, matchit validation and matching
   sundae-macros     routes! proc macro
-  sundae-driver     dependency-free delivery Driver contract
   sundae-drivers/
-    vanilla/        package sundae-vanilla-driver: native host, NativeHistory, bundle driver
-    web/            package sundae-web-driver: web host, WebHistory, bundle driver
-  sundae-cli        DriverRegistry library and thin `sundae` bundle binary
+    vanilla/        package sundae-vanilla-driver: native host, NativeHistory
+    web/            package sundae-web-driver: browser host, WebHistory
 ```
 
 The names `sundae`, `sundae-*`, and the `sundae-rs` organization were checked as available on
-2026-12-29. The CLI binary is `sundae`; the name is iced with toppings, and every public crate
-shares the prefix.
+2026-12-29. The name is iced with toppings, and every public crate shares the prefix.
 
 ## Dependency direction
 
@@ -37,31 +35,28 @@ Library (for iced)
   sundae-routing   → matchit
   sundae-macros    → syn, quote, proc-macro2, proc-macro-crate, sundae-routing
 
-Downstream metaframework (consumes the facade only)
-  sundae-driver            → (no dependencies)
-  sundae-vanilla-driver    → sundae, sundae-driver, serde, toml, iced (native host)
-  sundae-web-driver        → sundae, sundae-driver, toml,
+Platform drivers (consume the facade only)
+  sundae-vanilla-driver    → sundae, iced (native host)
+  sundae-web-driver        → sundae,
                              iced (wasm: wgpu-bare + webgl + web-colors + fira-sans),
                              js-sys, wasm-bindgen
-  sundae-cli               → sundae-driver, sundae-vanilla-driver, sundae-web-driver
 ```
 
 The arrows are one-way (D69):
 
-- Library crates never depend on metaframework crates, the CLI, or asset/web crates (`sha2`,
-  `web-sys`, `js-sys`, `wasm-bindgen`).
-- Metaframework crates depend directly on `sundae` and never directly on `sundae-core`,
-  `sundae-macros`, or `sundae-routing`. They still reach those crates transitively through the
-  facade; the rule is that they consume only the public API.
-- `sundae-driver` is a dependency-free contract shared by the CLI and driver crates.
+- Library crates never depend on driver crates or asset/web crates (`sha2`, `web-sys`, `js-sys`,
+  `wasm-bindgen`).
+- Drivers depend directly on `sundae` and never directly on `sundae-core`, `sundae-macros`, or
+  `sundae-routing`. They still reach those crates transitively through the facade; the rule is
+  that they consume only the public API.
 - `sundae-core` compiles without a driver crate, the facade, or any iced widget/renderer crate.
 - Macros emit tokens that name the facade; they do not link the runtime into the compiler.
 - `sundae-routing` is shared by macros and core so compile-time path validation and runtime matching
   use the same rules and matchit version.
 
 [`scripts/check-deps.sh`](../scripts/check-deps.sh) enforces the transitive rules with `cargo tree`
-and the direct-dependency rule at depth 1, and checks that the Field Notes app crate and its custom
-iced launcher stay free of delivery crates.
+and the direct-dependency rules at depth 1, keeps drivers free of build/bundle tooling, and checks
+that the Field Notes app crate and its custom iced launcher stay free of driver crates.
 
 ## Responsibilities
 
@@ -107,40 +102,27 @@ routing, message wrappers, and a thin `AppSpec` adapter for the core runtime. It
 discovery mode and no other macros. Macro errors carry the spans described in
 [Diagnostics](diagnostics.md).
 
-### `sundae-driver`
-
-The downstream contract between the CLI and a delivery driver: `Driver` (`name`,
-`compile_target`, optional `validate`, `bundle`), `BundleRequest`, `BundleArtifacts`,
-`DriverError`, `Profile`, `Logger`, and compile-target validation. It is pure traits and plain
-structs with no dependency on the library, iced, or any driver.
-
 ### Drivers: `crates/sundae-drivers/{vanilla,web}`
 
-Built-in downstream delivery implementations (`sundae-vanilla-driver`, `sundae-web-driver`):
+Built-in downstream platform drivers (`sundae-vanilla-driver`, `sundae-web-driver`):
 
-- native driver (`VanillaDriver`, `NativeHistory`, `run_app`, `WindowConfig`): iced window hosting
-  and `bundle()` writing the executable into the output folder;
-- web driver (`WebDriver`, `WebHistory`/`BrowserWindowBackend`/`MemoryHistoryBackend`, `run_app`,
-  `WebBuild`): wasm iced WebGL hosting and wasm compile plus wasm-bindgen staging into a static
-  bundle folder.
+- native driver (`NativeHistory`, `run_app`, `WindowConfig`, low-level iced helpers): iced window
+  hosting and command-line initial location;
+- web driver (`WebHistory`/`BrowserWindowBackend`/`MemoryHistoryBackend`, `run_app`, low-level iced
+  helpers): wasm iced WebGL hosting and browser history.
 
-They do not add routing or state semantics, do not ship platform capability providers (D62), and
-copy no asset directory (D70). Both consume the library only through `sundae`.
-
-### `sundae-cli`
-
-The user entry point for producing a release or debug bundle. `DriverRegistry` holds registered
-drivers, `execute` parses `bundle`/`drivers`/help/version, validates the selected driver's compile
-target, calls `Driver::bundle`, and reports artifacts. The `sundae` binary in `src/main.rs` only
-registers the built-in drivers. The library is driver-agnostic so a project-local xtask can register
-a linked third-party driver without duplicating CLI behavior. The CLI has no templates, dev server,
-watcher, reload, session loop, hooks, or config file.
+They are deliberately lean. Their only responsibilities are platform hosting and implementing
+library traits: `History` today, and later persistent state storage as the single planned extension.
+They do not invoke Cargo, build wasm, stage bundle folders, serve files, or ship platform
+capability providers (D62, D70, D80). Both consume the library only through `sundae`.
 
 ## Rules
 
 - Core code must compile without a driver crate or iced widget/renderer crate in the graph.
-- Library code must compile without any metaframework crate in the graph.
-- Driver code must compile without the CLI and must use only the public `sundae` API.
+- Library code must compile without any driver crate in the graph.
+- Driver code must use only the public `sundae` API and must not contain build, bundle, or server logic.
+- Drivers implement platform traits supplied by the library (`History` now; future persistent state
+  storage) and host loops; they add no routing or state semantics.
 - Pages and layouts depend on the facade and iced widgets, never a driver crate.
 - Build-time-only dependencies stay out of the production runtime where possible.
 - Generated code targets public facade paths, not internal module paths, unless a public API is

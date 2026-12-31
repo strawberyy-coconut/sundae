@@ -51,7 +51,7 @@ Settled calls are indexed in [Decisions](decisions.md).
   consume ordinary messages through an opt-in observer without requiring owners to adopt a special
   trait; its API is deferred.
 
-## Library and metaframework boundary
+## Library and driver boundary
 
 - **`HostedApp` name and shape.** The asset-free host contract stays in the library for now (D71).
   Whether the name should change, and what it would take to move it downstream, is open until a
@@ -60,23 +60,21 @@ Settled calls are indexed in [Decisions](decisions.md).
 - **Umbrella crate vs direct driver dependencies.** Today applications depend on `sundae` plus one
   driver crate (`sundae-vanilla-driver` or `sundae-web-driver`). A downstream umbrella crate
   (working name `sundae-app`) could re-export the hosts behind driver cfgs, or the current direct
-  dependencies may be clearer; decide after real apps and a third-party driver exist.
-- **Workspace paths.** The driver and CLI crates live under `crates/` and `crates/sundae-drivers/`.
-  Moving them into a `metaframework/` directory is cosmetic; keep unless the workspace grows.
-- **Static files for web apps.** Bundles copy no asset directory (D70). Applications serve or fetch
-  their own static files; whether a documented convention (for example a `static/` folder copied by
-  an application script or a downstream dev tool) is worth adding will follow real applications.
-- **Native `bundle` after assets.** Once `VanillaDriver::bundle` is only “Cargo build + copy the
-  executable,” it is close to redundant with `cargo build`. Keep it as the uniform driver contract
-  unless real use shows the web driver is the only one that needs bundling.
+  dependencies may be clearer; decide after real apps exist.
+- **Workspace paths.** The driver crates live under `crates/sundae-drivers/`. Moving them into a
+  separate directory is cosmetic; keep unless the workspace grows.
+- **Static files for web apps.** Applications own their static files and hosting document (D70,
+  D80); whether a documented convention or companion tool is worth adding will follow real
+  applications.
 
 ## Drivers
 
-- **Project-linked driver ergonomics.** The library API is `DriverRegistry` + `execute`; ergonomics
-  for registering a linked third-party driver from an xtask or custom runner still follow real
-  third-party use. There is no external process protocol (D64).
-- **Deployment.** Drivers are local bundle tools. Installers, remote deployment, and hosted-dev
-  previews are not in scope until local bundling is solid.
+- **Persistent state storage trait.** This is the only planned driver feature beyond hosting and
+  `History`. The shape of the library-defined trait (key/value scope, serialization boundary, async
+  or sync API, error semantics) and initial native/web implementations are future work; no
+  placeholder trait or dependency is added now.
+- **Deployment and bundling.** Out of scope (D80). Installers, bundles, wasm staging, and hosted
+  previews belong to applications or external tooling.
 
 ## Application platform I/O
 

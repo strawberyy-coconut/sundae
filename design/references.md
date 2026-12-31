@@ -36,8 +36,8 @@ every part of that project.
   Elm-like component model. Its `dx` CLI is an example of a CLI-heavy metaframework whose tooling
   owns templates, dev serving, hot-patching, asset collection, and platform bundling. That weight is
   tied to features Sundae does not own (its own runtime and hot-patch seam, linker-collected assets,
-  fullstack server functions, mobile bundlers); it informs the decision to keep the official Sundae
-  CLI a thin downstream `bundle` tool (D63, D69).
+  fullstack server functions, mobile bundlers); it informs the decision to keep Sundae's library
+  and drivers free of bundling and CLI tooling (D80).
 
 ## Elm architecture and Rust
 

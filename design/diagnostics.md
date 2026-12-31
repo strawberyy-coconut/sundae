@@ -6,10 +6,9 @@ imports or, worse, produce an application that silently does nothing at runtime.
 
 ## Failure order
 
-1. **Request validation** before invoking Cargo: driver selection, compile-target requirement, the
-   bundle manifest path, and the selected driver's own pre-Cargo checks. Typed host and driver
-   configuration (`WindowConfig`, `WebBuild`, `VanillaDriver`) is ordinary Rust checked at compile
-   time; there is no config file to parse.
+1. **Cargo and platform build errors** from the application's own build commands. Typed host
+   configuration (`WindowConfig`) is ordinary Rust checked at compile time; there is no config file
+   to parse and Sundae ships no build tool to add error layers.
 2. **Macro expansion** during `cargo check`: route table syntax, path and parameter rules, and
    generated item validity.
 3. **Trait and feature errors** from generated references: a page, layout, or guard whose extractor
@@ -19,8 +18,8 @@ imports or, worse, produce an application that silently does nothing at runtime.
    failure, a missing static file fetched by application code, or a panic in application code.
 
 The route table is one macro invocation in the first version, so all topology checks happen during
-normal macro expansion. Driver checks happen before Cargo. No check is deferred to the first
-navigation when it can be known at build time.
+normal macro expansion. No check is deferred to the first navigation when it can be known at build
+time.
 
 ## Route table diagnostics
 
@@ -43,31 +42,21 @@ states which extractor is missing. A missing extractor that can be represented a
 should remain a normal Rust trait error with `#[diagnostic::on_unimplemented]` explaining the
 requirement in framework terms.
 
-## Driver validation
+## Platform and build diagnostics
 
-The CLI validates the selected driver and its compile-target requirement before invoking Cargo:
-
-```text
-error: driver `web` requires the `wasm32-unknown-unknown` compilation target; found `x86_64-unknown-linux-gnu`
-  help: the `web` driver compiles for `wasm32-unknown-unknown`
-```
-
-It then calls the driver's `validate` method, which can reject an invalid request early (for example a
-missing manifest) without starting Cargo. `Driver::bundle` reports failures as a `DriverError` with a
-message and an optional help line; the CLI prints both and exits non-zero. There are no driver
-configuration tables and no external driver error frames (D64, D65); driver options are typed Rust
-builders, so type and unknown-field errors arrive from `rustc` at compile time.
-
-The same constraints are enforced when Cargo is invoked directly:
+Sundae ships no bundler or CLI (D80), so Cargo and the application's own build commands own build
+errors. Within that path:
 
 - mutually exclusive target features produce one `compile_error!` sentence at the crate root;
 - unsupported target/platform feature combinations are expressed as unsatisfied trait bounds or
   `compile_error!` at the boundary that needs them;
 - a driver crate that cannot compile for the selected platform uses `cfg` and `compile_error!` so
-  the first error explains the driver mismatch rather than listing missing platform imports.
+  the first error explains the platform mismatch rather than listing missing platform imports;
+- driver options are typed Rust builders, so type and unknown-field errors arrive from `rustc` at
+  compile time.
 
-The CLI gives the better message when it is used. The `compile_error!` path is the backstop for
-`cargo build`, tests, rust-analyzer, and third-party build tools.
+The application's own wasm build and wasm-bindgen commands are not reformatted by Sundae; their
+output and exit status stay visible.
 
 ## Trait diagnostics
 
@@ -104,15 +93,11 @@ Generated code is not the primary diagnostic surface. Where possible the macros 
 errors or trait bounds with primary spans on user tokens instead of letting a type error surface
 inside the expansion.
 
-## Build and bundle errors
+## Build errors
 
-Cargo output is not swallowed or reformatted into a single opaque line. Sundae adds context around
-it and preserves its exit status. A driver reports an error when Cargo fails, when the expected
-binary or wasm module was not produced, or when final assembly fails; `BundleArtifacts` is returned
-only after the output is assembled, so a failed bundle does not report a successful artifact.
-
-The web driver logs a warning when `wasm-bindgen` is unavailable and it emits the raw wasm fallback;
-an actual wasm-bindgen invocation failure is a driver error.
+Sundae does not wrap or reformat Cargo or wasm-bindgen output because it does not invoke them; the
+application's build commands preserve their own diagnostics and exit status. There is no bundle
+artifact report to keep honest (D80).
 
 ## Runtime diagnostics
 
@@ -122,7 +107,7 @@ Runtime failure is reserved for conditions that cannot be known statically:
 - not-found results from a guard follow the router’s redirect/deny policy;
 - failed storage or network work performed by application code is a typed message handled by its
   owner;
-- a bundle never contains a fallback state that pretends a missing page is present.
+- a host never contains a fallback state that pretends a missing page is present.
 
 Platform features owned by the application (for example browser clipboard permissions) may degrade
 with a visible warning when unavailable at runtime, as handled by the application's own messages.

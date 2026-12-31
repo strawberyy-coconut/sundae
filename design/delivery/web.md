@@ -1,10 +1,9 @@
 # Web driver
 
-`sundae-web-driver` is a downstream metaframework crate that delivers the same Sundae application
-and iced UI as wasm, running on iced’s existing browser path: winit’s web driver and wgpu on WebGL,
-drawing to a canvas. It depends on the library only through the public `sundae` facade (D69) and
-adds routing-side hosting, browser history, wasm staging, and bundling around that stack. It does
-not introduce a second rendering backend.
+`sundae-web-driver` is a downstream crate that hosts the same Sundae application and iced UI as
+wasm, running on iced’s existing browser path: winit’s web driver and wgpu on WebGL, drawing to a
+canvas. It depends on the library only through the public `sundae` facade (D69) and adds browser
+history and wasm hosting around that stack. It does not introduce a second rendering backend.
 
 ## One web presentation path
 
@@ -34,66 +33,41 @@ system font database).
   [Layouts](../layouts.md); opening a location in a new context starts from that path through the
   same matching and guards.
 
-## Build and bundle
+## Build and hosting are application-owned
 
-`WebBuild::new(manifest_path)` is the typed builder; `WebDriver` exposes the same options for the
-CLI. Options: `output_dir` (default `dist/web`), `profile`, `title`, `public_path`, `package`,
-`binary`, `features`, `no_default_features`, and `wasm_bindgen_program` (also `WASM_BINDGEN` env or
-`PATH`).
+The driver does not compile wasm, stage bundles, write HTML, or serve files (D80). The application
+owns those pieces, just as it owns its static files (D70):
 
-A web bundle:
+- A hosting document with a `sundae-canvas` element and a small module script that initializes the
+  wasm-bindgen output. A minimal example lives in `examples/field-notes/web/site/`.
+- Ordinary build commands: `cargo build --target wasm32-unknown-unknown` and
+  `wasm-bindgen --target web --no-typescript --out-dir <dir> --out-name <name> ...`, followed by
+  serving the output with any static file host.
+- Client-side routes must be loadable directly when served (`/about`, `/notes/2`). The serving host
+  provides the usual single-page-application fallback to `index.html` for extensionless or
+  HTML-accepting navigations while keeping missing files with extensions as 404s.
 
-1. compiles the package for `wasm32-unknown-unknown` with Cargo into
-   `target/sundae-web-driver-build`;
-2. runs `wasm-bindgen --target web --no-typescript` when the CLI is available, staging
-   `<binary>.js` and `<binary>_bg.wasm`; if it is missing or not applicable the driver logs a
-   warning and stages the raw wasm module as a fallback (CLI errors fail the build);
-3. writes the wasm module, `bootstrap.js`, and a minimal `index.html` hosting document with a
-   `sundae-canvas` element into a staging directory;
-4. atomically replaces the output directory with the staged files.
-
-No asset directory is copied (D70). The output is a self-contained static folder with a known
-document entry point and no runtime CDN dependency. The hosting document contains only what is
-needed to mount the iced canvas and load the wasm module; it is driver scaffolding, not an
-application view layer.
-
-The hosting document references `bootstrap.js` through the configured `public_path` prefix
-(`/bootstrap.js` by default). `bootstrap.js` resolves the wasm module and wasm-bindgen glue relative
-to `import.meta.url` and dynamically imports the glue when present before falling back to raw wasm
-instantiation. This keeps nested client routes such as `/notes/5` loading the right script even
-though the document URL is deeper than the root.
-
-Client-side routes must be loadable directly when served by a static host (`/about`, `/notes/2`).
-The bundle does not include a dev server; the serving host must provide the usual
-single-page-application fallback to `index.html` for extensionless or HTML-accepting navigations
-while keeping missing files with extensions as 404s.
-
-## CLI
-
-`sundae bundle --driver web --manifest-path <Cargo.toml>` selects `WebDriver`
-(`CompileTargetRequirement::Exact("wasm32-unknown-unknown")`), validates the manifest, invokes
-`WebBuild`, logs a warning if wasm-bindgen glue was not generated, and reports the output files.
-There is no `sundae dev`, watcher, reload endpoint, or dev server in the CLI (D63, D64); serving a
-bundle is ordinary static hosting or application tooling. Hot reload is a future driver-independent
-design ([Hot reload](../hot-reload.md)).
+Hot reload is a future driver-independent design ([Hot reload](../hot-reload.md)); neither the
+driver nor the library owns a dev server or watcher.
 
 ## Platform I/O
 
-The web driver supplies the iced canvas host, browser history implementation, and delivery
-pipeline. It ships no storage, HTTP, clipboard, or timer providers (D62) and no asset fetch helper
-(D70). Applications use browser crates such as `gloo` and `web-sys` directly, or wrap them in their
-own platform module when sharing code with native. Browser runtime permissions, such as clipboard
-access, are handled by the application as ordinary messages.
+The web driver supplies the iced canvas host and browser history implementation. It ships no
+storage, HTTP, clipboard, or timer providers (D62) and no asset fetch helper (D70). Applications use
+browser crates such as `gloo` and `web-sys` directly, or wrap them in their own platform module when
+sharing code with native. Browser runtime permissions, such as clipboard access, are handled by the
+application as ordinary messages.
+
+The single planned future driver extension is persistent state storage through a library-defined
+trait implemented by each platform driver.
 
 ## Deliberately absent
 
 - Renderer selection or multiple web presentation backends.
 - A browser-native control layer; UI and input are owned by iced.
 - Server-side rendering and hydration.
-- A production application server or dev server. The output is static files; server APIs and
-  development serving belong to the application, its deployment, or external tooling.
+- A bundler, wasm-bindgen staging, dev server, watcher, or generated hosting document.
 - Asset pipelines or hashed asset copying (D70).
 
 These are boundaries of this driver, not claims that other delivery models could never be added.
-Adding one would be a new downstream driver or an explicit build option, not an implicit fallback
-behind the existing web driver.
+Adding one would be a separate downstream tool, not an implicit fallback behind the web driver.
