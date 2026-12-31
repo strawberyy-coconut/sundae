@@ -50,7 +50,7 @@ crates, the metaframework depends on `sundae` directly and never on `sundae-core
 Sundae has two boundaries that are easy to confuse:
 
 - **Library boundary** — owned by `sundae`. The logical application model (pages, layouts, typed
-  routes, state domains, commands, extractors, guards) plus the seams a host needs: the history
+  routes, root state scope, commands, extractors, guards) plus the seams a host needs: the history
   `History` trait with `MemoryHistory`, and `HostedApp`, the asset-free contract a host uses to
   create, visit, update, and render a generated app.
 - **Delivery boundary** — owned by the downstream metaframework's drivers. Compilation target and
@@ -58,7 +58,7 @@ Sundae has two boundaries that are easy to confuse:
   and the CLI that reports artifacts.
 
 The library does not know where bytes are stored or how a route is represented in a browser. A
-driver does not know what a page or a state domain means.
+driver does not know what a page or root state scope means.
 
 ## The application tree
 
@@ -66,7 +66,7 @@ At runtime the application has one model tree:
 
 ```text
 App
-├─ Shared                      app-wide domains
+├─ Root state scope            app-wide state owner
 ├─ active layout instance 1   state, messages, subscriptions
 │   └─ active layout instance 2
 │       └─ active page         state, messages, subscriptions
@@ -133,17 +133,19 @@ The route table is one Rust declaration in a module:
 ```rust
 // src/routes.rs
 routes! {
-    layout shell::Shell {
-        "/" => home::Page,
+    root state {
+        layout shell::Shell {
+            "/" => home::Page,
 
-        scope "/users" {
-            layout users::Layout {
-                "/" => users::Index,
+            "/users" {
+                layout users::Layout {
+                    "/" => users_index::Page,
 
-                scope "/{id}" params { id: UserId } {
-                    layout user_tabs::Layout {
-                        "/" => user_tabs::Overview,
-                        "/posts" => user_tabs::Posts,
+                    "/{id}" (id: UserId) {
+                        layout user_tabs::Layout {
+                            "/" => user_tabs::overview::Overview,
+                            "/posts" => user_tabs::posts::Posts,
+                        }
                     }
                 }
             }
@@ -152,7 +154,7 @@ routes! {
 }
 ```
 
-Scopes add path prefixes and typed captures; layout blocks add runtime ownership and chrome around
+The root state block owns app-wide state; path blocks add path prefixes and typed captures; layout blocks add runtime ownership and chrome around
 their contents; pages are leaves. Pages and layouts are referenced by module/type, but they do not
 carry URLs. The table is scanned by nothing. It is expanded by a proc macro, and its module
 dependencies are tracked by Cargo like any other Rust code.

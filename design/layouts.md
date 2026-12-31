@@ -12,14 +12,14 @@ routes! {
     layout shell::Shell {
         "/" => home::Page,
 
-        scope "/users" {
+        "/users" {
             layout users::Layout {
-                "/" => users::Index,
+                "/" => users_index::Page,
 
-                scope "/{id}" params { id: UserId } {
+                "/{id}" (id: UserId) {
                     layout user_tabs::Layout {
-                        "/" => user_tabs::Overview,
-                        "/posts" => user_tabs::Posts,
+                        "/" => user_tabs::overview::Overview,
+                        "/posts" => user_tabs::posts::Posts,
                     }
                 }
             }
@@ -33,10 +33,10 @@ routes! {
 }
 ```
 
-A layout block has no path of its own. A scope adds path segments and captures; a layout adds a
+A layout block has no path of its own. A path block adds path segments and captures; a layout adds a
 runtime node with state and chrome around every route in its block. To keep a route out of a layout,
-place it outside that layout block at the appropriate scope. A path scope containing a layout is two
-nodes in the route tree; only the layout node creates an instance.
+place it outside that layout block at the appropriate parent path block. A path block containing a
+layout is two nodes in the route tree; only the layout node creates an instance.
 
 A layout module does not enumerate its children. It renders an outlet. Adding or removing a child
 page does not change the layout source.
@@ -81,7 +81,7 @@ The names and exact extractor list are illustrative; the responsibilities are no
   extractor parameters for the inputs it asks for. It does not receive a generated context type or a
   context trait.
 - Shared inputs are projected from `Shared` through a lifetime-aware `FromRef`-style projection:
-  `session::View<'_>` borrows the current session view for the call. A layout asks for a domain view
+  `session::View<'_>` borrows the current session view for the call. A layout asks for a root-state view
   only when it uses one.
 - Typed route values are requested through extractors such as `Path<T>` for declared captures and
   `RouteInfo` for route metadata.
@@ -106,19 +106,21 @@ operation. No mutable handle to the layout is ever handed out.
 
 ## Outlets and generated messages
 
-The generated glue builds each node’s message type as a wrapper over its own messages and its child
-outlet:
+The generated glue builds each layout node’s message type with its own message variant plus one
+variant per direct child:
 
 ```rust
 enum NodeMessage {
     Layout(users_layout::Message),
-    Outlet(UsersOutletMessage),
+    ChildPage(page::Message),
+    ChildLayout(ChildNodeMessage),
 }
 ```
 
 For an active tree, the router constructs the page view first, wraps it in the innermost layout, and
 continues outward. The layout receives an outlet already mapped into the layout node’s message type.
-A layout’s own controls map under `Layout`; child messages pass through `Outlet`.
+A layout’s own controls map under `Layout`; child messages map directly under their child variant.
+There is no separate generated outlet enum.
 
 The layout cannot inspect, consume, or rewrite child messages. The generated runtime dispatches a
 child message directly to the child instance. This avoids a common component failure where a parent
@@ -145,11 +147,11 @@ For the tree above:
 | `/users/1?tab=activity` → `/users/1?tab=posts` | everything | query/extractors only |
 
 A layout instance’s identity is its route-tree node plus every identity-bearing capture introduced at
-or above that node. Captures introduced only below it do not remount it. A path scope has no identity
+or above that node. Captures introduced only below it do not remount it. A path block has no identity
 of its own; captures introduced on it flow into the layout nodes below.
 
 Leaving a layout drops its state, subscriptions, and pending page- or layout-owned work. Shared work
-started in an app domain continues as described in [State](state.md).
+started in the root state scope continues as described in [State](state.md).
 
 Keeping the model instance is necessary but not sufficient to preserve widget-local behavior such as
 scroll position or a focused control. The chrome’s widget subtree must retain a stable structure and
@@ -179,12 +181,12 @@ a cache that survives leaving the route; it is a cache with the lifetime of its 
 
 ## Guards
 
-A guard is a synchronous policy check attached to a scope, layout, or page entry:
+A guard is a synchronous policy check attached to a path block, layout, or page entry:
 
 ```rust
-scope "/admin" [guard = admin::require_admin] {
+"/admin" [guard = admin::require_admin] {
     layout admin::Layout {
-        "/" => admin::Dashboard,
+        "/" => admin/dashboard::Page,
     }
 }
 
@@ -192,10 +194,10 @@ scope "/admin" [guard = admin::require_admin] {
 ```
 
 A guard is an ordinary function whose parameters are read-only extractors. It returns a closed
-`Guard` value:
+`Guard<Route>` value:
 
 ```rust
-pub enum Guard {
+pub enum Guard<Route> {
     Allow,
     Redirect(Route),
     NotFound,
@@ -204,7 +206,7 @@ pub enum Guard {
 
 ```rust
 // src/admin.rs
-pub fn require_admin(session: session::View<'_>) -> Guard {
+pub fn require_admin(session: session::View<'_>) -> Guard<Route> {
     if session.is_admin() {
         Guard::Allow
     } else if session.is_signed_in() {
@@ -214,7 +216,7 @@ pub fn require_admin(session: session::View<'_>) -> Guard {
     }
 }
 
-pub fn require_self(session: session::View<'_>, id: Path<UserId>) -> Guard {
+pub fn require_self(session: session::View<'_>, id: Path<UserId>) -> Guard<Route> {
     match session.user_id() {
         Some(current) if current == *id => Guard::Allow,
         Some(_) => Guard::Redirect(routes::users().index()),
@@ -223,8 +225,8 @@ pub fn require_self(session: session::View<'_>, id: Path<UserId>) -> Guard {
 }
 ```
 
-Guards use the same lifetime-aware extractor projection as pages and layouts. Shared views come from
-`Shared`; captures are already parsed route values; ancestor scope handles are available only from
+Guards use the same lifetime-aware extractor projection as pages and layouts. Root-state views come from
+`State`; captures are already parsed route values; ancestor scope handles are available only from
 layouts already mounted above the guard. A guard on a layout cannot read that layout’s own state
 because the layout has not been initialized when the guard runs. Query extraction in a guard remains
 a `Result` and is not a guard outcome; guards decide policy explicitly.
@@ -243,7 +245,7 @@ Semantics:
   guards, with a loop limit of 8 hops per navigation. Exceeding it is a development diagnostic that
   prints the route chain; release builds resolve to the app’s not-found state instead of looping.
 - Guards do not wait for async work. If permission depends on a request, the request belongs to an
-  app domain and the page or layout renders loading, denied, or allowed from the resulting state.
+  root state and the page or layout renders loading, denied, or allowed from the resulting state.
   A guard only acts on state already available.
 
 Guard signatures use the same extractor adapter machinery as pages and layouts; the guard

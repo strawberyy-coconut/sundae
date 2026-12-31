@@ -11,65 +11,76 @@ A single `routes!` invocation at the application root describes the tree:
 ```rust
 // src/routes.rs
 routes! {
-    layout shell::Shell {
-        "/" => home::Page,
+    root state {
+        layout shell::Shell {
+            "/" => home::Page,
 
-        scope "/users" {
-            layout users::Layout {
-                "/" => users::Index,
+            "/users" {
+                layout users::Layout {
+                    "/" => users_index::Page,
 
-                scope "/{id}" params { id: UserId } {
-                    layout user_tabs::Layout {
-                        "/" => user_tabs::Overview,
-                        "/posts" => user_tabs::Posts,
+                    "/{id}" (id: UserId) {
+                        layout user_tabs::Layout {
+                            "/" => user_tabs::overview::Overview,
+                            "/posts" => user_tabs::posts::Posts,
+                        }
+
+                        // Under /users/{id}, but not wrapped by user_tabs::Layout.
+                        "/billing" => user_billing::Page,
                     }
-
-                    // Under /users/{id}, but not wrapped by user_tabs::Layout.
-                    "/billing" => user_billing::Page,
                 }
+
+                // Under /users, but not wrapped by users::Layout.
+                "/about" => users_about::Page,
             }
 
-            // Under /users, but not wrapped by users::Layout.
-            "/about" => users::About,
-        }
-
-        layout auth::Layout {
-            "/login" => auth::Login,
-            "/register" => auth::Register,
+            layout auth::Layout {
+                "/login" => auth_login::Login,
+                "/register" => auth_register::Register,
+            }
         }
     }
 }
 ```
 
-The table has three node kinds:
+The table has three structural node kinds and one optional root scope:
 
-- A **scope** adds a path prefix, typed captures, grouping, and inherited policy. It does not
-  create a runtime instance by itself.
-- A **layout** wraps every route in its block in a persistent runtime node with optional state,
-  chrome, and an outlet. It contributes no path of its own.
-- A **page entry** is always a leaf and is reached at the prefix contributed by its enclosing
-  scopes plus its own path segment.
+- `root state { ... }` is the app root state scope. It wraps the whole table, owns the
+  app-wide `State`, `Message`, `update`, and `subscriptions`, and has no view or outlet.
+  Omitting it gives an implicit unit root with no messages. There is no domain
+  registration syntax: composing app state from smaller reducer modules is ordinary Rust
+  inside that module.
+- A **path block** adds a path prefix, typed captures, grouping, and inherited policy. It
+  does not create a runtime instance by itself.
+- A **layout** wraps every route in its block in a persistent runtime node with optional
+  state, chrome, and an outlet. It contributes no path of its own.
+- A **page entry** is always a leaf and is reached at the prefix contributed by its
+  enclosing path blocks plus its own path segment.
 
 Structural rules:
 
-- A layout block is lexical. A route is wrapped by a layout when it is inside that block, and
-  excluded by placing it as a sibling outside the block. A scope may contain both layout blocks and
-  unwrapped pages.
-- Path scopes and layout blocks can nest in either order. A scope adds URL segments; a layout adds
-  ownership and chrome. The common “layout at a prefix” shape is a scope containing a layout, which
-  is two nodes in the route tree.
-- A table without a root layout is valid; the route tree then starts at its entries. A top-level
-  `layout` block is an ordinary layout node at the root, not a special form.
-- `"/"` is an index page at the current prefix. It can coexist with child scopes at the same prefix.
-- Only pages are navigable. A URL that matches a scope prefix but no page is not a route.
-- Attributes such as guards follow the node they apply to: `scope "/admin" [guard = ...] { ... }`,
-  `layout admin::Layout [guard = ...] { ... }`, or
-  `"/settings" [guard = ...] => user::Settings`. Exact attribute ordering is settled by the macro
-  syntax prototype; layout is never an attribute on a scope.
+- A layout block is lexical. A route is wrapped by a layout when it is inside that block,
+  and excluded by placing it as a sibling outside the block. A path block may contain both
+  layout blocks and unwrapped pages.
+- Path blocks and layout blocks can nest in either order. A path block adds URL segments;
+  a layout adds ownership and chrome. The common “layout at a prefix” shape is a path block
+  containing a layout, which is two nodes in the route tree.
+- A table without a root layout is valid; the route tree then starts at its entries. A
+  top-level `layout` block is an ordinary layout node at the root, not a special form.
+- `"/"` is an index page at the current prefix. It can coexist with child path blocks at
+  the same prefix.
+- Only pages are navigable. A URL that matches a path-block prefix but no page is not a
+  route.
+- Entries are separated by commas; trailing commas are allowed. Semicolons are rejected.
+- Guards follow the node they apply to: `"/admin" [guard = admin::require_admin] { ... }`,
+  `layout admin::Layout [guard = admin::require_admin] { ... }`, or
+  `"/settings" [guard = admin::require_admin] => user::Settings`. Each bracket admits one
+  guard; repeat the attribute for multiple guards.
 
-An optional configuration header may precede the entries: `shared = Type;` supplies the app shared
-state and `domain field = module;` registers state domains for the generated runtime (D43). Without
-`shared`, `routes!` generates only topology and wrapper types.
+The macro always generates the closed runtime — route values, `App`, `AppMessage`, and the
+concrete `Cmd<M>` alias — while the root state scope stays a user module. The root state
+scope's `Message` is the only app-wide message type; composed sub-reducers use the same
+`Cmd<M>` alias or a narrower command type in ordinary Rust.
 
 The first version permits one root table per application and one mount per page module. Reusable
 subtrees and spreads are deliberately absent: the route tree is also the layout and ownership tree,
@@ -87,7 +98,7 @@ Path syntax is a restricted subset of matchit’s pattern language:
 
 - static segments are literal text;
 - `{name}` is a full-segment named capture;
-- `{*rest}` is a trailing catch-all and is allowed only in a page entry, never in a scope or
+- `{*rest}` is a trailing catch-all and is allowed only in a page entry, never in a path block or
   layout prefix;
 - matchit’s prefix/suffix captures (such as `/img-{id}.png`) and escaped brace forms are rejected by
   Sundae’s path parser; the table only supports whole-segment captures and a final wildcard.
@@ -95,17 +106,17 @@ Path syntax is a restricted subset of matchit’s pattern language:
 Captures are declared and typed once where they are introduced:
 
 ```rust
-scope "/users/{id}" params { id: UserId } {
+"/users/{id}" (id: UserId) {
     layout user_tabs::Layout { ... }
 }
 ```
 
 Semantics:
 
-- A capture introduced by a scope is available to the layout and every descendant page through
+- A capture introduced by a path block is available to the layout and every descendant page through
   typed extraction. `id` is declared and typed once, not repeated on each child page.
 - A capture introduced directly on a page entry belongs to that page. Changing it remounts the
-  page. A capture introduced at a scope is identity-bearing for that scope and all descendants; a
+  page. A capture introduced at a scope is identity-bearing for that block and all descendants; a
   change remounts the owning node and everything below it.
 - Capture names must be unique within a full path. Duplicate names in nested nodes are a compile
   error rather than one silently shadowing the other.
@@ -115,8 +126,8 @@ Semantics:
   captures.
 - A wildcard `{*rest}` is typed as a validated `PathTail` newtype exposing its segments rather than a
   raw string slice. It is allowed only as the final segment of a page entry and is identity-bearing
-  for that page: changing the tail remounts the page. It does not participate in a scope identity
-  because scopes cannot declare one.
+  for that page: changing the tail remounts the page. It does not participate in a path-block
+  identity because path blocks cannot declare one.
 
 Pattern matching has deterministic precedence: static segment, then full-segment capture, then
 trailing wildcard. Overlapping static and capture entries are valid when those priority rules
@@ -160,14 +171,14 @@ removes the need for a hand-written matcher.
 
 The macro sees the complete tree and generates:
 
-- a closed route value for every page, as a nested enum tree matching the table’s namespaces;
+- a closed `Route` value enum with flat CamelCase variants named from the page module path;
 - generated constructors and `path()` for reverse routing, requiring every typed parameter;
 - matching from a normalized path to a route plus typed captures;
 - the ordered layout chain for each route;
 - instance keys for every layout and page, including which captures identify that instance;
 - extraction glue for shared projections, scoped layout handles, and route values.
 
-Application code constructs links from generated route values rather than formatting paths:
+Page commands use the generated concrete `pub type Cmd<M> = sundae::Cmd<M, Upstream, Route>;` alias so owner modules do not need a per-message trait impl. Application code constructs links from generated route values rather than formatting paths:
 
 ```rust
 let route = Route::Users(UserRoute::Post { id });

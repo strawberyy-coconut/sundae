@@ -16,9 +16,9 @@ Sundae is in early implementation. The design lives in [`design/`](design/README
 
 | Crate | Role |
 |---|---|
-| [`sundae`](crates/sundae) | Public facade: runtime/router types, `routes!`, `View`/`Element` aliases, `HostedApp`, `History`, and the `widget` re-export |
-| [`sundae-core`](crates/sundae-core) | Logical runtime: route-tree model, layout/page instances and transitions, commands and turn ordering, the history `History` boundary and `MemoryHistory`, extractors/guards, and the host-facing `HostedApp` contract |
-| [`sundae-macros`](crates/sundae-macros) | The `routes!` procedural macro: validation and generated app runtime glue |
+| [`sundae`](crates/sundae) | Public facade: runtime/router types, `routes!`, `Cmd`, `View`/`Element` aliases, `HostedApp`, `History`, and the `widget` re-export |
+| [`sundae-core`](crates/sundae-core) | Logical runtime: route-tree model, root/layout/page state instances and transitions, explicit-effect commands and turn ordering, the history `History` boundary and `MemoryHistory`, extractors/guards, and the host-facing `HostedApp` contract |
+| [`sundae-macros`](crates/sundae-macros) | The `routes!` topology macro: validation and hidden generated runtime glue |
 | [`sundae-routing`](crates/sundae-routing) | Restricted path grammar, normalization, `PathTail`, reverse routing, and the matchit-backed router |
 
 ### Downstream metaframework

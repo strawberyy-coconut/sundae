@@ -11,9 +11,9 @@ The library is implemented and tested:
 
 - Route tree, `sundae-routing` path rules, matchit validation, reverse routing, and instance chains.
 - Commands, navigation intents, turn ordering, ancestor message waves, and stale-result rejection.
-- `routes!` route table macro with compile-fail coverage and generated runtime/view/subscription glue.
+- `routes!` topology macro with compile-fail coverage, hidden generated internals, root state scope support, and explicit-effect command aliases.
 - Layouts, extractors (`FromRef`, `Scope`, `Path<T>`, `PathTail`, `Query<T>`, `RouteInfo`), guards,
-  shared domains, and owner-scoped commands.
+  the root shared-state scope, and owner-scoped commands.
 - `History`/`HistoryAction`/`HistoryEvent`/`MemoryHistory`, `HostedApp`, `RuntimeApp`, and iced
   `Task`/`Subscription` plumbing.
 - `examples/field-notes/iced`: a custom iced host depending on `field-notes-app`, `sundae`, and
@@ -66,8 +66,8 @@ Take these only after real applications show the need; each needs a written deci
 - Reusable subtrees or multiple page mounts, with cross-table conflict and ancestor extractor rules.
 - Kept-alive pages, parallel outlets, or in-place layout updates when identity captures change.
 - Derive helpers for repeated `FromRef`/`Extractor`/`LayoutOwner` projections.
-- Cross-domain coordination helpers and a small `LoadState<T>` helper if the handwritten patterns
-  repeat.
+- Cross-reducer coordination helpers inside the root state scope and a small `LoadState<T>` helper if
+  the handwritten patterns repeat.
 - Development inspection through an opt-in message observer.
 
 ## 4. Hot reload and delivery future work

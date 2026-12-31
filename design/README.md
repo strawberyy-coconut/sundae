@@ -50,7 +50,7 @@ routes! table
 generated route tree, matchit registration, messages, and extractor glue
         │
 App
-  ├─ Shared: app-wide state domains
+  ├─ root state scope: one State/Message/update/subscriptions owner
   ├─ active layout instances with their own state
   └─ active page
         │
@@ -68,11 +68,12 @@ segments and captures without creating runtime instances.
 ## Vocabulary
 
 - **Owner** — the object that owns a piece of state and is the only code allowed to mutate it. The
-  owners are the app, layouts, and pages.
-- **Shared state** — app-owned state with the lifetime of the whole application. It is shared in
-  lifetime and access, not stored in a global singleton.
-- **Scope** — a route-tree node that contributes a path prefix, typed captures, grouping, or policy.
-  A scope alone has no runtime instance.
+  owners are the root state scope, layouts, and pages.
+- **Root state scope** — the app-owned state owner with the lifetime of the whole application. It
+  exposes `State`, `Message`, `update`, and `subscriptions`; composing it from smaller reducer
+  modules is ordinary Rust. It is shared in lifetime and access, not stored in a global singleton.
+- **Path block** — a route-table entry that contributes a path prefix, typed captures, grouping, or
+  policy. A path block alone has no runtime instance.
 - **Layout** — a route-tree node with a persistent runtime instance. It may own state, wrap an
   outlet, expose a read-only view, and apply policy to its descendants.
 - **Extractor** — a read-only input parameter requested by a guard, layout, or page function, such as
@@ -80,10 +81,12 @@ segments and captures without creating runtime instances.
 - **Page** — a leaf route with its own state and view.
 - **Outlet** — the child element passed to a layout, containing nested layouts and eventually the
   active page.
-- **Command** — the value returned by an update function. It can carry tasks, messages to ancestor
-  layouts or shared domains, and at most one navigation intent.
-- **Domain** — an independent Elm reducer inside app shared state, such as session, settings, or a
-  user cache.
+- **Command** — the value returned by an update function. `Cmd<M, U, R>` carries tasks, messages to
+  ancestor layouts or the root state scope, and at most one navigation intent; generated apps
+  export a concrete `Cmd<M>` alias fixing `U` and `R`.
+- **State module** — an ordinary user-owned reducer module composed inside the root state scope
+  (for example session, settings, or a cache). The framework does not register or dispatch state
+  modules.
 - **History** — the platform history boundary inside the library: the `History` trait implemented by
   hosts (native window history, browser history, or a test stack). The library owns the trait and
   `MemoryHistory`; real platform implementations live in drivers or application hosts.

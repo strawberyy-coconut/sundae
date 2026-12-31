@@ -6,40 +6,50 @@ and view: commands that address ancestors, navigation intents, and deterministic
 
 ## Generated app runtime
 
-When the route table includes app state configuration, `routes!` generates the headless runtime
-glue in addition to the route values and message wrappers:
+`routes!` is a topology compiler: it always generates the headless runtime glue in addition
+to the route values and message wrappers. It knows nothing about the root state's message
+code except the module that owns it:
 
 ```rust
 routes! {
-    shared = crate::state::Shared;
-    domain session = crate::domains::session;
-
-    layout shell::Shell {
-        "/" => home::Page,
-        "/users/{id}" params { id: UserId } => user::Page,
+    root state {
+        layout shell::Shell {
+            "/" => home::Page,
+            "/users/{id}" (id: UserId) => user::Page,
+        }
     }
 }
 ```
 
-- `shared = Type;` names the concrete app shared type constructed by the caller.
-- `domain field = module;` registers a module exposing `State`, `Message`, and
-  `update(&mut State, Message) -> Cmd<Message>`; `Shared` has a field named `field` of that state.
+- `root module { ... }` is the optional app root state scope. `module` exposes `State`,
+  `Message`, `update(&mut State, Message) -> Cmd<Message>`, and `subscriptions(&State)`.
+  The generated runtime constructs `State` with `Default` unless the host supplies it through
+  `App::new(state)`. Omitting the root block yields an implicit unit root with no messages.
 - Page modules expose `Page`, `Message`, `init`, `update`, `view`, and `subscriptions`.
 - Layout modules expose `Layout`, `Message`, `init`, `update`, `view`, and `subscriptions`, and
   implement `LayoutOwner` for their read-only descendant view and message type.
-- Domain modules expose `State`, `Message`, `update`, and `subscriptions`.
+- Root-state composition is ordinary Rust. Smaller reducer modules inside the root state
+  module are not framework declarations and use the generated `Cmd<M>` alias directly.
 
 The module contract is intentional and checked at compile time. The `routes!` macro resolves
-lifecycle functions as sibling items of the page/layout/domain module named in the table (`overview::Page` implies `overview::init`, `overview::update`, `overview::view`, etc.) so each owner can declare its own extractor parameters. Missing items are normal Rust errors whose spans point at the module referenced in the route/domain declaration, wrong handler signatures use `#[diagnostic::on_unimplemented]` notes describing the expected shape, wrong view outputs report the non-element type in domain terms, and a layout without `LayoutOwner` names the missing trait and the layout type. The UI compile-fail suite covers these cases.
+lifecycle functions as sibling items of the page/layout/root module named in the table (`overview::Page` implies `overview::init`, `overview::update`, `overview::view`, etc.) so each owner can declare its own extractor parameters. Missing items are normal Rust errors whose spans point at the module referenced in the route declaration, wrong handler signatures use `#[diagnostic::on_unimplemented]` notes describing the expected shape, wrong view outputs report the non-element type in route terms, and a layout without `LayoutOwner` names the missing trait and the layout type. The UI compile-fail suite covers these cases.
 
-Expansion generates the closed types — `AppUpstream` (all layout and domain messages implementing
-`UpstreamTarget`, with innermost layouts ordered before shared domains), `SharedMessage` (one variant
-per declared domain), `AppMessage` (an alias for the core `RoutedMessage` envelope: root UI wrappers
-plus instance-addressed page/layout task results and shared domain messages), and the state/message
-wrapper enums. It also emits a small `__SundaeAppSpec` adapter describing how those types initialize,
-update, view, and subscribe to their owners. Owner lifecycle arms return commands and subscriptions
-in their owner-message wrapper enum; core addresses page and layout work with the live instance id
-and lifts it into the app envelope, so generated arms do not repeat routing plumbing.
+`Cmd<M, U, R>` carries tasks (`M`), upstream messages (`U`), and navigation (`R`) as explicit
+effect type parameters. Generated route tables export `pub type Cmd<M> = sundae::Cmd<M, Upstream, Route>;`
+for owner modules, removing per-message trait impls. `Upstream` is a concrete internal enum with
+one `Shared(root::Message)` variant plus one variant per layout message; upstream target metadata
+orders layouts innermost first and the root state scope last (`rank 0`).
+
+Expansion generates the closed internal types inside a `#[doc(hidden)] pub mod __sundae` and
+re-exports only `Route`, `App`, `AppMessage`, and `Cmd` from the table module: route table
+matcher, `AppUpstream`, `RootMessage`, one node-message enum per layout (layout's own message
+plus direct child payloads), the page/layout state containers, `AppMessage` (an alias for the
+core `RoutedMessage` envelope: UI wrappers plus instance-addressed page/layout task results
+and root-state messages), and the state/message wrapper enums. It also emits a small
+`__SundaeAppSpec` adapter describing how those types initialize, update, view, and subscribe
+to their owners. Owner lifecycle arms return commands and subscriptions in their owner-message
+wrapper enum; core addresses page and layout work with the live instance id and lifts it into
+the app envelope, so generated arms do not repeat routing plumbing.
 
 The runtime state machine itself lives in `sundae-core` as a generic `Runtime<S: AppSpec>`, so it is
 compiled once rather than duplicated in every expansion. The generated `App` is a thin wrapper over
@@ -59,7 +69,7 @@ that runtime with its route accessors; core blanket implementations supply its `
   `View<Message>` elements by default, and borrowed `Element<'a, Message>` remains supported when a
   view deliberately borrows shared or route data for the render lifetime);
 - `RuntimeApp::subscriptions` batches active page and layout subscriptions (addressed with their
-  live instance ids) plus persistent domain subscriptions, lifting all messages into `AppMessage`;
+  live instance ids) plus the persistent root-state subscription, lifting all messages into `AppMessage`;
 - Page and layout `init` command tasks, upstream messages, and navigation intents are all processed
   through the same turn engine as updates; init navigation re-runs guards and can mount new owners,
   with history actions reported for the host to apply and subscriptions collected after the chain settles;
@@ -83,7 +93,7 @@ ask the `History` implementation to move without remounting until the resulting 
 `App::visit`/`handle_history_event`. `App::navigate` resolves a link target through guards before
 pushing the final location (or replacing on redirect).
 
-Guard functions resolve to the generated `Guard` alias. A guard `NotFound` clears the mounted tree
+Guard functions return `sundae::Guard<Route>`. A guard `NotFound` clears the mounted tree
 to the app not-found state; a redirect loop records the attempted route chain in `guard_loop()`.
 Each page and layout `init`/`update` call receives a private extractor context exposing the shared
 type, matched captures, query, route metadata, wildcard tail, and mounted ancestor layouts for
@@ -92,7 +102,7 @@ unmounted page or layout instance are discarded.
 
 ## One update shape
 
-Every state owner — a domain, a layout, or a page — follows the same shape: its own state, a typed
+Every state owner — the root state scope, a layout, or a page — follows the same shape: its own state, a typed
 message, read-only extractor parameters, and a returned command.
 
 ```rust
@@ -119,20 +129,20 @@ outlet as described in [Layouts](layouts.md) and [Pages](pages.md).
 A command is a value describing work to perform after the update returns:
 
 ```rust
-pub struct Cmd<M> {
+pub struct Cmd<M, U = (), R = ()> {
     tasks: Task<M>,                 // results delivered back to this owner
-    upstream: Vec<Upstream>,        // messages for ancestor owners
-    navigation: Option<Nav>,        // at most one navigation intent
+    upstream: Vec<U>,               // messages for ancestor owners
+    navigation: Option<Nav<R>>,     // at most one navigation intent
 }
 ```
 
 The exact API is illustrative, but the three channels are distinct:
 
 - **Own tasks** deliver their result as a message to the owner that created them. A page task
-  produces page messages; a layout task produces layout messages; a shared task produces domain
-  messages.
+  produces page messages; a layout task produces layout messages; a root-state task produces
+  root-state messages.
 - **Ancestor messages** are state changes requested from an owner above the caller: a page may send
-  a message to its parent layout or to an app domain. A `Scope` extractor’s typed `send` operation
+  a message to its parent layout or to the root state scope. A `Scope` extractor’s typed `send` operation
   or `Cmd::send` builds the upstream message; the generated glue knows the destination statically and
   never performs a runtime lookup. An ancestor message is not a direct call into another reducer
   from the page’s update.
@@ -183,8 +193,7 @@ stale-delivery rules are unchanged. Tests substitute whichever fake future or ch
 application's own code accepts.
 
 A subscription belongs to its owner. Page and layout subscriptions are created and re-evaluated as
-that instance updates, and disappear when the instance unmounts. App-domain subscriptions last as
-long as the application. This is the effect-side counterpart of state ownership.
+that instance updates, and disappear when the instance unmounts. Root-state subscriptions last as long as the application. This is the effect-side counterpart of state ownership.
 
 ## Message types are closed
 
@@ -194,7 +203,8 @@ is effectively:
 ```rust
 enum NodeMessage {
     Layout(layout::Message),
-    Outlet(ChildOutletMessage),
+    ChildPage(page::Message),
+    ChildLayout(ChildNodeMessage),
 }
 ```
 
@@ -219,7 +229,7 @@ identity and memoized views, not in adding a second state graph.
 
 ## Testing
 
-Updates are ordinary functions over values. A domain or page can be tested by constructing the
+Updates are ordinary functions over values. A state module or page can be tested by constructing the
 extractor values it asks for, calling `update`, and inspecting the returned command. The app can be
 driven message by message with `MemoryHistory` and test-owned async channels. No global
 runtime is required, and tests can run in parallel without sharing state.

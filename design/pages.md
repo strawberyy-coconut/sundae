@@ -61,7 +61,7 @@ The names and exact extractor list are illustrative; the responsibilities are no
 declares only the read-only inputs it needs:
 
 - app shared state through lifetime-aware projections from `Shared`, such as
-  `session::View<'_>`, or a `FromRef`-style extractor for a domain view;
+  `session::View<'_>`, or a `FromRef`-style extractor from the root state;
 - ancestor layout views and typed senders through `Scope<'_, module::LayoutType>`;
 - typed route values through `Path<T>` for declared captures, `PathTail` for trailing wildcards,
   and `RouteInfo` for route metadata;
@@ -117,20 +117,20 @@ Two loading choices are expected and distinct:
 - **Page-owned load.** `init` or `update` starts a page task; the result returns to the page. If the
   page leaves first, the result is discarded. This fits drafts, page-local previews, and work that
   has no meaning without the page.
-- **Shared-owned load.** The page sends a message asking a domain to ensure a resource is loaded.
-  The domain starts and owns the request, the page observes its status from an extractor, and the
+- **Shared-owned load.** The page sends a message asking the root state scope to ensure a resource is loaded.
+  The root state starts and owns the request, the page observes its status from an extractor, and the
   result survives navigation. This fits resources read in several places.
 
-A page should not duplicate a resource loading state that already lives in a domain. Choosing an
+A page should not duplicate a resource loading state that already lives in the root state. Choosing an
 owner is the same decision as choosing the lifetime of the result.
 
 Page-owned async work does not need an explicit cancellation token to be correct. Its result is
 addressed to the page instance that started it; if that instance is gone, the router drops the
-result. A task that performs an externally visible irreversible effect should be owned by a domain
-or app workflow so navigation does not accidentally make its outcome unobservable.
+result. A task that performs an externally visible irreversible effect should be owned by the root
+state or an app workflow so navigation does not accidentally make its outcome unobservable.
 
-A page that needs the result added to a shared cache may send a domain message when its own task
-completes. If the work must survive the page leaving, the domain owns the request from the start.
+A page that needs the result added to a shared cache may send a root-state message when its own task
+completes. If the work must survive the page leaving, the root state owns the request from the start.
 There is no typed “run in shared scope, observe from page” helper in the first version; the ownership
 rule is fixed even though that convenience is deferred.
 
@@ -148,7 +148,7 @@ attached across ordinary rerenders.
 ## Platform I/O
 
 Sundae injects no capability environment and owns no storage, HTTP, clipboard, or clock traits. When
-a page or domain needs platform I/O, it constructs a command from its own client or async function,
+a page or root-state module needs platform I/O, it constructs a command from its own client or async function,
 for example `Cmd::task(Task::future(async move { ... }))` over an application-owned client. Native
 and web differences are handled by the application through `cfg`-selected code or an
 application-owned wrapper crate; `gloo`, `web-sys`, `ureq`, `arboard`, and similar crates are
@@ -160,7 +160,7 @@ history `History` and the host-facing `HostedApp` contract.
 
 A page is a route-owned Elm instance with navigation lifetime. Reusable UI belongs in ordinary
 component functions that take props and return elements. There is no requirement that
-every visual component become a page, a layout, or a state domain.
+every visual component become a page, a layout, or a framework-registered state owner.
 
 Within a page, state shared by several subviews can be owned by the page model and passed down as
-plain data. It does not need a framework scope or an app-wide domain until it must outlive the page.
+plain data. It does not need a framework scope or root-state ownership until it must outlive the page.

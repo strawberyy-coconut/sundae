@@ -19,32 +19,34 @@ app-owned shared state, and a host seam that downstream drivers build on.**
 ```rust
 // src/routes.rs — the complete route set
 routes! {
-    layout shell::Shell {
-        "/" => home::Page,
+    root state {
+        layout shell::Shell {
+            "/" => home::Page,
 
-        scope "/users" {
-            layout users::Layout {
-                "/" => users::Index,
+            "/users" {
+                layout users::Layout {
+                    "/" => users_index::Page,
 
-                scope "/{id}" params { id: UserId } {
-                    layout user_tabs::Layout {
-                        "/" => user_tabs::Overview,
-                        "/posts" => user_tabs::Posts,
-                        "/settings" => user_tabs::Settings,
+                    "/{id}" (id: UserId) {
+                        layout user_tabs::Layout {
+                            "/" => user_tabs::overview::Overview,
+                            "/posts" => user_tabs::posts::Posts,
+                            "/settings" => user_tabs::settings::Settings,
+                        }
                     }
                 }
             }
-        }
 
-        layout auth::Layout {
-            "/login" => auth::Login,
-            "/register" => auth::Register,
+            layout auth::Layout {
+                "/login" => auth_login::Login,
+                "/register" => auth_register::Register,
+            }
         }
     }
 }
 ```
 
-Scopes add paths and typed captures; layout blocks wrap the routes they contain. Page and layout
+The root state block owns app-wide state; path blocks add paths and typed captures; layout blocks wrap the routes they contain. Page and layout
 implementations live in ordinary Rust modules. Their URLs, nesting, and inherited policy live in
 the route table. Adding a route is an explicit edit to Rust code, not the appearance of a file that
 a build script happens to discover.

@@ -43,7 +43,7 @@ everything else as read-only extractors.
 A page or layout declares only the read-only inputs it uses as extractor parameters:
 
 - app shared state through lifetime-aware projections from `Shared`, such as
-  `session::View<'_>`, or a `FromRef`-style projection for a domain view;
+  `session::View<'_>`, or a `FromRef`-style projection from the root state;
 - an ancestor layout’s read-only view and typed sender through `Scope<'_, module::LayoutType>`;
 - the current typed route parameters and route information through `Path<T>`, `PathTail`,
   `RouteInfo`, and `Query<T>`.
@@ -77,14 +77,16 @@ Layout state is exposed to descendants through a deliberate read-only projection
 every field of the layout model public. Pages depend on what the layout offers, not on how it stores
 it.
 
-## App shared state is composed
+## App shared state is the root state scope
 
-There is no framework-provided global store. App shared state is a user-defined struct composed of
-independent Elm domains:
+App shared state is one root state scope: a user module named by `root state { ... }` in
+`routes!` that exposes `State`, `Message`, `update`, and `subscriptions`. The framework
+does not register a list of domains or generate an app-level message enum. Composing the
+root state from smaller reducer modules is ordinary Rust inside that module:
 
 ```rust
-// src/state/mod.rs
-pub struct Shared {
+// src/routes/state.rs
+pub struct State {
     pub session: session::State,
     pub settings: settings::State,
     pub users: users::State,
@@ -96,35 +98,33 @@ pub enum Message {
     Users(users::Message),
 }
 
-impl Shared {
+impl State {
     pub fn update(&mut self, message: Message) -> Cmd<Message> {
         match message {
-            Message::Session(m) => self.session.update(m),
-            Message::Settings(m) => self.settings.update(m),
-            Message::Users(m) => self.users.update(m),
+            Message::Session(m) => self.session.update(m).map_message(Message::Session),
+            Message::Settings(m) => self.settings.update(m).map_message(Message::Settings),
+            Message::Users(m) => self.users.update(m).map_message(Message::Users),
         }
     }
 }
 ```
 
-A domain is an ordinary reducer module: state, a message enum, update, and optional tasks and
-subscriptions. It owns one coherent slice of persistent application state. Typical domains include
-session, settings, notifications, and a cache per resource.
+A composed reducer module is an ordinary Elm module: state, a message enum, update, and
+optional tasks and subscriptions. It has no framework registration or special lifecycle.
+It owns one coherent slice of persistent application state, such as session, settings,
+notifications, or a cache per resource.
 
-Domain views are projected from `Shared` with a `FromRef`-style, lifetime-aware trait. A page asks for
-`session::View<'_>` and receives a borrowed read-only projection; it does not receive the whole
-`Shared` struct or an `Arc` handle. The projection is implemented by the domain (or derived), not
-looked up dynamically.
+Root-state views are projected from `State` with a `FromRef`-style, lifetime-aware trait. A
+page asks for `session::View<'_>` and receives a borrowed read-only projection; it does not
+receive the whole root state struct or an `Arc` handle. The projection is implemented by
+the composed module (or derived), not looked up dynamically.
 
-Domains do not know about pages, routes, or one another. Cross-domain consequences are coordinated
-at the app root: for example, signing out may clear the users cache and then request navigation to
-the login page. The session domain reports the outcome; the app decides the policy. In the first
-version this coordination is written by hand in the app reducer; a domain-event or composition
-helper is deferred until real applications show the repetition. Domains must not call one another or
-navigate directly by default.
-
-A generic `Store<T>`, atom, selector, lens, or dynamic key-value registration is deliberately absent
-from the framework. Dependencies between state and UI stay visible in types and exhaustive matches.
+Composed reducers do not know about pages, routes, or one another. Cross-reducer
+consequences are coordinated in the root state's `update` at the app root: for example,
+signing out may clear the users cache and then request navigation to the login page. The
+session reducer reports the outcome; the app decides the policy. There is no generic
+store, atom, selector, or event bus; dependencies between state and UI stay visible in
+types and exhaustive matches.
 
 ## Async work follows ownership
 
@@ -132,29 +132,29 @@ Tasks and subscriptions created by a page or layout deliver their results to tha
 instance leaves, those results are dropped or rejected using its instance identity; a late response
 from a closed page must not affect the new page at the same URL.
 
-Work that must outlive navigation belongs to a domain in app shared state:
+Work that must outlive navigation belongs to the root state scope:
 
-- the domain starts the request and owns its status;
+- the root state starts the request and owns its status;
 - a page observes the request’s state from an extractor and renders loading, success, or failure;
 - the request continues after the page leaves, and its result is available on return;
 - several pages can observe the same request without coordinating directly.
 
-For example, a user page asks the users domain to ensure a user is loaded. The cache owns the
+For example, a user page asks the users reducer in the root state to ensure a user is loaded. The cache owns the
 in-flight entry, the page observes it while mounted, and the result remains after navigation.
 
 A shared operation must not accept a callback into a page. If completion of a shared operation needs
 to navigate or raise a global notification, that continuation is an app-level workflow owned by the
-root or a domain. This prevents shared work from retaining a stale page instance and keeps navigation
-policy out of data domains.
+root state scope. This prevents shared work from retaining a stale page instance and keeps
+navigation policy out of state reducers.
 
 A page that needs to await a page-specific request should keep that request page-owned. A page that
-needs the result added to a shared cache can send a domain message when its task completes; if the
-operation must complete even if the page leaves, it belongs to a domain from the start. There is no
+needs the result added to a shared cache can send a root-state message when its task completes; if the
+operation must complete even if the page leaves, it belongs to the root state from the start. There is no
 typed helper for that pattern in the first version.
 
-Each domain chooses its own key for in-flight and cached work, such as a `UserId` map of load states.
+Each root-state sub-reducer chooses its own key for in-flight and cached work, such as a `UserId` map of load states.
 Core offers no query library or generic request cache in the first version; a small `LoadState<T>`
-helper can be added only if repeated domain implementations show the same shape.
+helper can be added only if repeated root-state implementations show the same shape.
 
 ## Platform I/O is application code, not framework state
 
@@ -164,11 +164,11 @@ application, written against the crates that fit each platform (`gloo`, `web-sys
 and similar). A cross-platform app wraps them behind its own `cfg`-selected functions or a small
 application-owned module and constructs tasks with `Cmd::task(Task::future(...))`.
 
-An observable result produced by platform I/O belongs in a state domain. The client that performs
+An observable result produced by platform I/O belongs in a state module. The client that performs
 the operation does not. This keeps state deterministic and independent of the platform, and lets
 tests substitute plain async channels or fake futures at the application boundary.
 
-Persistence follows the same rule: a domain hydrates and saves through the application's own
+Persistence follows the same rule: the root state hydrates and saves through the application's own
 storage code and owns its versioned representation and migrations. Hydration starts as a task at
 application startup and renders an explicit loading state; it never blocks the first render.
 `Shared` is not automatically serialized, and a state tree is not assumed to be stable across
@@ -201,11 +201,11 @@ does not mutate the history directly.
   lifetimes, fighting the ownership model the rest of the design relies on.
 - **A global event bus or service locator**: senders cannot see who handles a message, ordering is
   implicit, and tests become order-dependent.
-- **Automatic global serialization**: couples every domain to a storage format and release history.
+- **Automatic global serialization**: couples every state module to a storage format and release history.
 
 ## Testing
 
-Each domain and layout reducer is testable in isolation. Page and layout views can be rendered by
+Each root-state reducer and layout reducer is testable in isolation. Page and layout views can be rendered by
 constructing the extractor values they ask for, such as borrowed view fakes and scope handles. At
 the app level, `MemoryHistory` and test-owned async channels allow an integration test to drive
 messages, inspect shared and layout state, and assert on rendered output without globals.

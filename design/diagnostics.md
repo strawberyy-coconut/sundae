@@ -31,7 +31,7 @@ probe:
 - duplicate routes after normalization and any matchit insertion conflict;
 - capture names that collide, are untyped, or are not allowed on a node, including a catch-all in a
   scope or layout;
-- a page entry with children, or a layout block or scope with no reachable page;
+- a path block or layout block with no reachable page;
 - two entries that can match the same location without deterministic precedence;
 - a page, layout, or guard whose extractor parameters cannot be supplied;
 - a guard return value that is not the closed `Guard` type.
@@ -41,7 +41,7 @@ matchit probe, the macro tracks declared full paths so it can name the earlier c
 well. When an error concerns a page module referenced by the table, the message names the module and
 states which extractor is missing. A missing extractor that can be represented as a trait bound
 should remain a normal Rust trait error with `#[diagnostic::on_unimplemented]` explaining the
-requirement in domain terms.
+requirement in framework terms.
 
 ## Driver validation
 
@@ -89,8 +89,10 @@ explanation into a page of type noise is a regression.
 - Errors in a page module are normal Rust errors at the real source location.
 - Errors in a route table point at the relevant token in that declaration. Missing sibling lifecycle
   functions such as `init`, `update`, `view`, `subscriptions`, `Message`, or `State` point at the
-  module token in the route/domain declaration (for example `home` in `"/" => home::Page` or
-  `counter` in `domain counter = counter;`), not at the whole `routes!` invocation.
+  module token in the route declaration (for example `home` in `"/" => home::Page` or `state`
+  in `root state { ... }`), not at the whole `routes!` invocation. Route syntax rejects removed
+  forms such as `scope`, `params { ... }`, `shared = ...;`, `domain ...;`, and semicolon
+  separators with an error at the offending token.
 - Errors the macro can attribute to a referenced page or layout item name that module even when the
   generated wrapper is what ultimately fails.
 - Handler signature mismatches (`init`, `update`, `view`, `subscriptions`, guards, layout outlet

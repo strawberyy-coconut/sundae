@@ -33,14 +33,15 @@ Settled calls are indexed in [Decisions](decisions.md).
 
 - **View projection ergonomics.** The extractor/handler mechanism, `Path<T>` (single capture or
   ordered tuple/struct for several captures), `PathTail`, `Query<T>` (wrapping `Result`), and
-  `RouteInfo` are settled (D30, D32); shared domains register with `routes!` and layout modules
-  implement `LayoutOwner` manually for their read-only view (D43). Owned `View<Message>` outputs are
+  `RouteInfo` are settled (D30, D32); app shared state is one root state scope composed in ordinary
+  Rust (D73) and layout modules implement `LayoutOwner` manually for their read-only view. Owned
+  `View<Message>` outputs are
   the default view form (D60); derive helpers for repeated `FromRef`/`Extractor`/`LayoutOwner`
   projections and remaining lifetime-free projection ergonomics remain deferred until real apps show
   the shape.
-- **Cross-domain coordination helpers.** Handwritten app-root coordination is the v1 rule. A
-  domain-event or composition helper is deferred until real applications show the repeated shape.
-- **Operation identity for shared requests.** Domains own their keys for in-flight and cached work.
+- **Root-state composition helpers.** Handwritten app-root coordination inside the root state module
+  is the v1 rule. A composition helper or derive is deferred until real applications show the repeated shape.
+- **Operation identity for shared requests.** Root-state sub-reducers own their keys for in-flight and cached work.
   Whether core offers a small `LoadState<T>` helper without becoming a query library is deferred.
 - **Page-owned work with shared results.** A page task may update a shared cache when it finishes,
   unless the work must survive leaving. A typed “run in shared scope, observe from page” helper is
