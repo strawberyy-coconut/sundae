@@ -36,9 +36,9 @@ Settled calls are indexed in [Decisions](decisions.md).
   `RouteInfo` are settled (D30, D32); app shared state is one root state scope composed in ordinary
   Rust (D73) and layout modules implement `LayoutOwner` manually for their read-only view. Owned
   `View<Message>` outputs are
-  the default view form (D60); derive helpers for repeated `FromRef`/`Extractor`/`LayoutOwner`
-  projections and remaining lifetime-free projection ergonomics remain deferred until real apps show
-  the shape.
+  the default view form (D60). `FromRef<'a>` alone makes a shared view an extractor (D77);
+  derive helpers for repeated `LayoutOwner` projections and remaining lifetime-free projection
+  ergonomics remain deferred until real apps show the shape.
 - **Root-state composition helpers.** Handwritten app-root coordination inside the root state module
   is the v1 rule. A composition helper or derive is deferred until real applications show the repeated shape.
 - **Operation identity for shared requests.** Root-state sub-reducers own their keys for in-flight and cached work.

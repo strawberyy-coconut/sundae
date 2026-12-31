@@ -81,17 +81,14 @@ impl SessionView<'_> {
     }
 }
 
-impl<'a> FromRef<'a, Shared> for SessionView<'a> {
+impl<'a> FromRef<'a> for SessionView<'a> {
+    type Source = Shared;
+
     fn from_ref(shared: &'a Shared) -> Self {
         Self(&shared.session)
     }
 }
 
-impl<'a, C: HasShared<Shared = Shared>> Extractor<'a, C> for SessionView<'a> {
-    fn extract(context: &'a C) -> Self {
-        Self::from_ref(context.shared())
-    }
-}
 
 struct Tabs {
     open: bool,

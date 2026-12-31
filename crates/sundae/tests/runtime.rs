@@ -79,17 +79,14 @@ mod app {
             }
         }
 
-        impl<'a> FromRef<'a, super::Shared> for View<'a> {
+        impl<'a> FromRef<'a> for View<'a> {
+            type Source = super::Shared;
+
             fn from_ref(shared: &'a super::Shared) -> Self {
                 Self(&shared.session)
             }
         }
 
-        impl<'a, C: HasShared<Shared = super::Shared>> Extractor<'a, C> for View<'a> {
-            fn extract(context: &'a C) -> Self {
-                Self::from_ref(context.shared())
-            }
-        }
         pub fn subscriptions(_state: &State) -> sundae::Subscription<Message> {
             sundae::Subscription::none()
         }
@@ -1173,17 +1170,14 @@ mod bare {
             }
         }
 
-        impl<'a> FromRef<'a, super::Shared> for View<'a> {
+        impl<'a> FromRef<'a> for View<'a> {
+            type Source = super::Shared;
+
             fn from_ref(shared: &'a super::Shared) -> Self {
                 Self(shared)
             }
         }
 
-        impl<'a, C: HasShared<Shared = super::Shared>> Extractor<'a, C> for View<'a> {
-            fn extract(context: &'a C) -> Self {
-                Self::from_ref(context.shared())
-            }
-        }
     }
 
     sundae::routes! {

@@ -114,10 +114,12 @@ optional tasks and subscriptions. It has no framework registration or special li
 It owns one coherent slice of persistent application state, such as session, settings,
 notifications, or a cache per resource.
 
-Root-state views are projected from `State` with a `FromRef`-style, lifetime-aware trait. A
-page asks for `session::View<'_>` and receives a borrowed read-only projection; it does not
-receive the whole root state struct or an `Arc` handle. The projection is implemented by
-the composed module (or derived), not looked up dynamically.
+Root-state views are projected from `State` with the lifetime-aware `FromRef<'a>` trait
+(`type Source = State`). Implementing `FromRef` alone makes the view an extractor wherever the
+context exposes that source; there is no second `Extractor` impl to write. A page asks for
+`session::View<'_>` and receives a borrowed read-only projection; it does not receive the whole
+root state struct or an `Arc` handle. The projection is implemented by the composed module, not
+looked up dynamically.
 
 Composed reducers do not know about pages, routes, or one another. Cross-reducer
 consequences are coordinated in the root state's `update` at the app root: for example,

@@ -27,11 +27,26 @@ pub trait Extractor<'a, C>: Sized {
 
 /// A lifetime-aware projection from a shared or component source.
 ///
-/// State modules implement this for their borrowed view types. The projection is
+/// State modules implement this once for their borrowed view types; the
+/// blanket [`Extractor`] implementation below then makes the view an
+/// extractor wherever the context exposes its `Source`. The projection is
 /// borrowed for one call; it is never cloned into persistent state.
-pub trait FromRef<'a, Source>: Sized {
+pub trait FromRef<'a>: Sized {
+    /// The shared source type this view projects from.
+    type Source;
+
     /// Build the borrowed view from `source`.
-    fn from_ref(source: &'a Source) -> Self;
+    fn from_ref(source: &'a Self::Source) -> Self;
+}
+
+impl<'a, C, V> Extractor<'a, C> for V
+where
+    C: HasShared,
+    V: FromRef<'a, Source = C::Shared>,
+{
+    fn extract(context: &'a C) -> Self {
+        Self::from_ref(context.shared())
+    }
 }
 
 /// A context that exposes the app's composed shared state.

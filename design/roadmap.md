@@ -65,7 +65,7 @@ Take these only after real applications show the need; each needs a written deci
 
 - Reusable subtrees or multiple page mounts, with cross-table conflict and ancestor extractor rules.
 - Kept-alive pages, parallel outlets, or in-place layout updates when identity captures change.
-- Derive helpers for repeated `FromRef`/`Extractor`/`LayoutOwner` projections.
+- Derive helpers for repeated `LayoutOwner` projections.
 - Cross-reducer coordination helpers inside the root state scope and a small `LoadState<T>` helper if
   the handwritten patterns repeat.
 - Development inspection through an opt-in message observer.

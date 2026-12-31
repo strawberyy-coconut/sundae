@@ -192,17 +192,14 @@ impl SessionView<'_> {
     }
 }
 
-impl<'a> FromRef<'a, Shared> for SessionView<'a> {
+impl<'a> FromRef<'a> for SessionView<'a> {
+    type Source = Shared;
+
     fn from_ref(shared: &'a Shared) -> Self {
         Self(&shared.session)
     }
 }
 
-impl<'a, C: HasShared<Shared = Shared>> Extractor<'a, C> for SessionView<'a> {
-    fn extract(context: &'a C) -> Self {
-        Self::from_ref(context.shared())
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettingsState {
@@ -226,17 +223,14 @@ impl SettingsView<'_> {
     }
 }
 
-impl<'a> FromRef<'a, Shared> for SettingsView<'a> {
+impl<'a> FromRef<'a> for SettingsView<'a> {
+    type Source = Shared;
+
     fn from_ref(shared: &'a Shared) -> Self {
         Self(&shared.settings)
     }
 }
 
-impl<'a, C: HasShared<Shared = Shared>> Extractor<'a, C> for SettingsView<'a> {
-    fn extract(context: &'a C) -> Self {
-        Self::from_ref(context.shared())
-    }
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shared {

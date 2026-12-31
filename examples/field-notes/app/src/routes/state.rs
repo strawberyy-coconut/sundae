@@ -4,7 +4,7 @@
 //! directly: entries, notices, updates, subscriptions, and the read-only
 //! extractor views use.
 
-use sundae::{Extractor, FromRef, HasShared, Subscription};
+use sundae::{FromRef, Subscription};
 
 use super::Cmd;
 
@@ -94,8 +94,8 @@ pub fn subscriptions(_state: &State) -> Subscription<Message> {
 
 /// Read-only window into the root state for pages, layouts, and views.
 ///
-/// `FromRef` + `Extractor` are what let any owner ask for `state::View<'_>`
-/// as a function parameter.
+/// A `FromRef` implementation is what lets any owner ask for `state::View<'_>`
+/// as an extractor parameter.
 #[derive(Clone, Copy)]
 pub struct View<'a>(&'a State);
 
@@ -121,14 +121,10 @@ impl<'a> View<'a> {
     }
 }
 
-impl<'a> FromRef<'a, State> for View<'a> {
+impl<'a> FromRef<'a> for View<'a> {
+    type Source = State;
+
     fn from_ref(state: &'a State) -> Self {
         Self(state)
-    }
-}
-
-impl<'a, C: HasShared<Shared = State>> Extractor<'a, C> for View<'a> {
-    fn extract(context: &'a C) -> Self {
-        Self::from_ref(context.shared())
     }
 }
