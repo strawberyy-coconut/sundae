@@ -1,9 +1,8 @@
 # Field Notes example
 
-A small, runnable Sundae app used to explain the framework end to end. It is a
-standalone Cargo workspace (`[workspace]` in `Cargo.toml`) that depends on the
-workspace crates by path, split so the shared app model never names a delivery
-driver.
+A small, runnable Sundae app used to explain the framework end to end. Its
+crates are members of the root Cargo workspace and depend on the workspace
+crates by path, split so the shared app model never names a delivery driver.
 
 ## Layout
 

@@ -7,3 +7,6 @@ edition = "2024"
 field-notes-app = { path = "../app" }
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "thread-pool", "x11", "wayland"] }
 sundae = { path = "../../../crates/sundae" }
+
+[lints]
+workspace = true

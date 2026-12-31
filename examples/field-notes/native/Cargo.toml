@@ -7,3 +7,6 @@ edition = "2024"
 field-notes-app = { path = "../app" }
 sundae = { path = "../../../crates/sundae" }
 sundae-vanilla-driver = { path = "../../../crates/sundae-drivers/vanilla" }
+
+[lints]
+workspace = true

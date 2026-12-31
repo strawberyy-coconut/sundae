@@ -9,6 +9,10 @@ members = [
     "crates/sundae-drivers/web",
     "crates/sundae-macros",
     "crates/sundae-routing",
+    "examples/field-notes/app",
+    "examples/field-notes/iced",
+    "examples/field-notes/native",
+    "examples/field-notes/web",
 ]
 
 [workspace.package]

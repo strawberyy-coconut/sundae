@@ -5,3 +5,6 @@ edition = "2024"
 
 [dependencies]
 sundae = { path = "../../../crates/sundae" }
+
+[lints]
+workspace = true

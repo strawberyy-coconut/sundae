@@ -146,8 +146,8 @@ check_example_forbidden() {
     done
 }
 
-EXAMPLE_PACKAGE="field-notes-app" check_example_forbidden examples/field-notes/Cargo.toml sundae-driver sundae-vanilla-driver sundae-web-driver sundae-cli
-EXAMPLE_PACKAGE="field-notes-iced" check_example_forbidden examples/field-notes/Cargo.toml sundae-driver sundae-vanilla-driver sundae-web-driver sundae-cli
+EXAMPLE_PACKAGE="field-notes-app" check_example_forbidden Cargo.toml sundae-driver sundae-vanilla-driver sundae-web-driver sundae-cli
+EXAMPLE_PACKAGE="field-notes-iced" check_example_forbidden Cargo.toml sundae-driver sundae-vanilla-driver sundae-web-driver sundae-cli
 
 if [[ "$fail" -ne 0 ]]; then
     exit 1

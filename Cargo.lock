@@ -546,6 +546,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "field-notes-app"
+version = "0.1.0"
+dependencies = [
+ "sundae",
+]
+
+[[package]]
+name = "field-notes-iced"
+version = "0.1.0"
+dependencies = [
+ "field-notes-app",
+ "iced",
+ "sundae",
+]
+
+[[package]]
+name = "field-notes-native"
+version = "0.1.0"
+dependencies = [
+ "field-notes-app",
+ "sundae",
+ "sundae-vanilla-driver",
+]
+
+[[package]]
+name = "field-notes-web"
+version = "0.1.0"
+dependencies = [
+ "field-notes-app",
+ "sundae-web-driver",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
