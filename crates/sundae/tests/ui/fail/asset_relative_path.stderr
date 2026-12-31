@@ -1,5 +1,0 @@
-error: asset path `assets/logo.png` must be root-relative and start with `/`
- --> tests/ui/fail/asset_relative_path.rs:2:28
-  |
-2 |     let _ = sundae::asset!("assets/logo.png");
-  |                            ^^^^^^^^^^^^^^^^^

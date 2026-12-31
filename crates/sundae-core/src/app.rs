@@ -12,7 +12,6 @@ use iced_futures::{MaybeSend, Subscription};
 use iced_runtime::Task;
 use sundae_routing::{MatchError, PathTail, normalize_path, split_target};
 
-use crate::asset::{AssetStrategy, Cwd, HasAssets};
 use crate::extract::{HasCaptures, HasPathTail, HasQuery, HasRouteInfo, HasShared, RouteInfo};
 use crate::runtime::{
     HostedApp, RuntimeApp, TurnEffects, WaveLimitExceeded, run_turn, settle_init_effects,
@@ -110,7 +109,6 @@ pub enum UpstreamParts<L, D> {
 pub struct AppContext<'a, S: AppSpec> {
     shared: &'a S::Shared,
     layouts: &'a [S::LayoutState],
-    assets: &'a dyn AssetStrategy,
     captures: Vec<String>,
     tail: Option<PathTail>,
     query: String,
@@ -122,7 +120,6 @@ impl<'a, S: AppSpec> AppContext<'a, S> {
     fn new(
         shared: &'a S::Shared,
         layouts: &'a [S::LayoutState],
-        assets: &'a dyn AssetStrategy,
         route: &S::Route,
         query: &str,
         fragment: Option<&str>,
@@ -130,7 +127,6 @@ impl<'a, S: AppSpec> AppContext<'a, S> {
         Self {
             shared,
             layouts,
-            assets,
             captures: route.capture_values(),
             tail: route.path_tail(),
             query: query.to_owned(),
@@ -196,12 +192,6 @@ impl<S: AppSpec> HasShared for AppContext<'_, S> {
 
     fn shared(&self) -> &Self::Shared {
         self.shared
-    }
-}
-
-impl<S: AppSpec> HasAssets for AppContext<'_, S> {
-    fn asset_strategy(&self) -> &dyn AssetStrategy {
-        self.assets
     }
 }
 
@@ -346,7 +336,6 @@ pub trait AppSpec: Sized + 'static {
 pub struct Runtime<S: AppSpec> {
     /// Application-composed shared state.
     pub shared: S::Shared,
-    assets: Box<dyn AssetStrategy>,
     layouts: Vec<S::LayoutState>,
     page: Option<S::PageState>,
     instances: InstanceSet,
@@ -365,18 +354,10 @@ pub struct Runtime<S: AppSpec> {
 }
 
 impl<S: AppSpec> Runtime<S> {
-    /// Create an empty app with the route router, shared state, and the default
-    /// working-directory asset strategy.
+    /// Create an empty app with the route router and shared state.
     pub fn new(shared: S::Shared) -> Self {
-        Self::with_assets(shared, Box::new(Cwd))
-    }
-
-    /// Create an empty app with the route router, shared state, and a host
-    /// asset strategy.
-    pub fn with_assets(shared: S::Shared, assets: Box<dyn AssetStrategy>) -> Self {
         Self {
             shared,
-            assets,
             layouts: Vec::new(),
             page: None,
             instances: InstanceSet::new(),
@@ -595,14 +576,7 @@ impl<S: AppSpec> Runtime<S> {
         query: &str,
         fragment: Option<&str>,
     ) -> Guard<S::Route> {
-        let context = AppContext::new(
-            &self.shared,
-            &self.layouts,
-            self.assets.as_ref(),
-            candidate,
-            query,
-            fragment,
-        );
+        let context = AppContext::new(&self.shared, &self.layouts, candidate, query, fragment);
         S::evaluate_guard(candidate, &context)
     }
 
@@ -696,7 +670,6 @@ impl<S: AppSpec> Runtime<S> {
                 let context = AppContext::new(
                     &self.shared,
                     &self.layouts,
-                    self.assets.as_ref(),
                     &route,
                     &query,
                     fragment.as_deref(),
@@ -718,7 +691,6 @@ impl<S: AppSpec> Runtime<S> {
                 let context = AppContext::new(
                     &self.shared,
                     &self.layouts,
-                    self.assets.as_ref(),
                     &route,
                     &query,
                     fragment.as_deref(),
@@ -782,20 +754,12 @@ impl<S: AppSpec> Runtime<S> {
             page,
             query,
             fragment,
-            assets,
             ..
         } = self;
         let Some(page) = page.as_mut() else {
             return ("page", Cmd::none());
         };
-        let context = AppContext::new(
-            shared,
-            layouts,
-            assets.as_ref(),
-            &route,
-            query.as_str(),
-            fragment.as_deref(),
-        );
+        let context = AppContext::new(shared, layouts, &route, query.as_str(), fragment.as_deref());
         let (owner, command) = S::update_page(page, message, &context);
         (
             owner,
@@ -826,19 +790,11 @@ impl<S: AppSpec> Runtime<S> {
             layouts,
             query,
             fragment,
-            assets,
             ..
         } = self;
         let (before, rest) = layouts.split_at_mut(index);
         let (target, _) = rest.split_first_mut().expect("index is in bounds");
-        let context = AppContext::new(
-            shared,
-            before,
-            assets.as_ref(),
-            &route,
-            query.as_str(),
-            fragment.as_deref(),
-        );
+        let context = AppContext::new(shared, before, &route, query.as_str(), fragment.as_deref());
         let (owner, command) = S::update_layout(target, message, &context);
         (
             owner,
@@ -854,7 +810,6 @@ impl<S: AppSpec> Runtime<S> {
             let context = AppContext::new(
                 &self.shared,
                 &self.layouts,
-                self.assets.as_ref(),
                 route,
                 &self.query,
                 self.fragment.as_deref(),
@@ -926,12 +881,6 @@ impl<S: AppSpec> HasShared for Runtime<S> {
 
     fn shared(&self) -> &Self::Shared {
         &self.shared
-    }
-}
-
-impl<S: AppSpec> HasAssets for Runtime<S> {
-    fn asset_strategy(&self) -> &dyn AssetStrategy {
-        self.assets.as_ref()
     }
 }
 
@@ -1014,8 +963,8 @@ impl<S: AppSpec> HostedApp for Runtime<S> {
     where
         Self: 'a;
 
-    fn create_with_assets(assets: Box<dyn AssetStrategy>) -> Self {
-        Self::with_assets(<S::Shared as Default>::default(), assets)
+    fn create() -> Self {
+        Self::new(<S::Shared as Default>::default())
     }
 
     fn visit(&mut self, location: &str) {
@@ -1068,12 +1017,6 @@ impl<T: AppHandle> HasShared for T {
 
     fn shared(&self) -> &Self::Shared {
         <Runtime<T::Spec> as HasShared>::shared(&**self)
-    }
-}
-
-impl<T: AppHandle> HasAssets for T {
-    fn asset_strategy(&self) -> &dyn AssetStrategy {
-        <Runtime<T::Spec> as HasAssets>::asset_strategy(&**self)
     }
 }
 
@@ -1139,10 +1082,9 @@ impl<T: AppHandle> HostedApp for T {
     where
         Self: 'a;
 
-    fn create_with_assets(assets: Box<dyn AssetStrategy>) -> Self {
-        Self::wrap(Runtime::with_assets(
+    fn create() -> Self {
+        Self::wrap(Runtime::new(
             <<T::Spec as AppSpec>::Shared as Default>::default(),
-            assets,
         ))
     }
 

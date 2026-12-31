@@ -29,7 +29,6 @@ quote = "1"
 serde = { version = "1", features = ["derive"] }
 serde_urlencoded = "0.7"
 serde_json = "1"
-sha2 = "0.10"
 sundae-core = { path = "crates/sundae-core" }
 sundae-macros = { path = "crates/sundae-macros" }
 sundae-vanilla-target = { path = "crates/sundae-targets/vanilla" }

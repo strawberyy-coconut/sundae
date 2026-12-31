@@ -1,6 +1,6 @@
 [package]
 name = "sundae"
-description = "Sundae: a metaframework for iced with typed routes, layouts, state, assets, and targets"
+description = "Sundae: an Elm-style routing and state library for iced"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,10 +10,6 @@ iced-widget.workspace = true
 sundae-core.workspace = true
 sundae-macros.workspace = true
 sundae-routing.workspace = true
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys.workspace = true
-web-sys = { version = "0.3", features = ["XmlHttpRequest", "XmlHttpRequestResponseType"] }
 
 [dev-dependencies]
 serde.workspace = true

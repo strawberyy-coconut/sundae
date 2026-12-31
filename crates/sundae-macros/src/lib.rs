@@ -1,4 +1,3 @@
-mod asset;
 mod ast;
 mod expand;
 mod naming;
@@ -19,22 +18,6 @@ use quote::quote;
 pub fn routes(input: TokenStream) -> TokenStream {
     let input = TokenStream2::from(input);
     match expand_routes(input) {
-        Ok(tokens) => tokens.into(),
-        Err(error) => error.to_compile_error().into(),
-    }
-}
-
-/// Declare a logical asset with compile-time metadata.
-///
-/// The path is root-relative against the application manifest directory. The
-/// macro validates readability at compile time, hashes the content, parses
-/// intrinsic image dimensions where known, and emits an `Asset` descriptor
-/// carrying the bytes for target resolution.
-#[proc_macro]
-pub fn asset(input: TokenStream) -> TokenStream {
-    let input = TokenStream2::from(input);
-    let result = facade_path().and_then(|facade| asset::expand_asset(input, &facade));
-    match result {
         Ok(tokens) => tokens.into(),
         Err(error) => error.to_compile_error().into(),
     }

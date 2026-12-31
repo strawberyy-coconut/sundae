@@ -43,34 +43,6 @@ pub trait HasShared {
     fn shared(&self) -> &Self::Shared;
 }
 
-/// A borrowed view over the host-installed asset strategy.
-///
-/// Pages request `Assets<'_>` like any other extractor and call
-/// [`Assets::resolve`] to turn a logical [`Asset`](crate::Asset) into a
-/// target-appropriate source.
-#[derive(Clone, Copy)]
-pub struct Assets<'a> {
-    strategy: &'a dyn crate::AssetStrategy,
-}
-
-impl<'a> Assets<'a> {
-    /// Wrap the host strategy.
-    pub fn new(strategy: &'a dyn crate::AssetStrategy) -> Self {
-        Self { strategy }
-    }
-
-    /// Resolve an asset for the active target.
-    pub fn resolve(&self, asset: &crate::Asset) -> crate::AssetSource {
-        self.strategy.resolve(asset)
-    }
-}
-
-impl<'a, C: crate::HasAssets> Extractor<'a, C> for Assets<'a> {
-    fn extract(context: &'a C) -> Self {
-        Self::new(context.asset_strategy())
-    }
-}
-
 /// A context that exposes the matched route's ordered capture values.
 pub trait HasCaptures {
     /// Raw capture values in path declaration order.
