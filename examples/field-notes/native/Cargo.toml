@@ -1,0 +1,9 @@
+[package]
+name = "field-notes-native"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+field-notes-app = { path = "../app" }
+sundae = { path = "../../../crates/sundae" }
+sundae-vanilla-target = { path = "../../../crates/sundae-targets/vanilla" }

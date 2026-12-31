@@ -1,16 +1,3 @@
-[package]
-name = "field-notes"
-version = "0.1.0"
-edition = "2024"
-
 [workspace]
-
-[dependencies]
-sundae = { path = "../../crates/sundae" }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-sundae-vanilla-target = { path = "../../crates/sundae-targets/vanilla" }
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-sundae-web-target = { path = "../../crates/sundae-targets/web" }
-wasm-bindgen = "0.2"
+resolver = "3"
+members = ["app", "native", "web"]

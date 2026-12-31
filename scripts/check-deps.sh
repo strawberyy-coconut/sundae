@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Keep Sundae's crate boundaries honest. The check is intentionally textual:
-# dependency direction is part of the design, not an implementation detail.
+# Keep Sundae's crate boundaries honest: the `sundae` library crates form the
+# public layer for iced, and the target/CLI crates form the downstream
+# metaframework that consumes only the facade (D69, D70, D71). The check is
+# intentionally textual: dependency direction is part of the design, not an
+# implementation detail.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -111,6 +114,39 @@ if grep -nE 'TcpListener|axum|ServeDir|notify|reload|std::process::Command' crat
     echo "error: crates/sundae-cli/src/main.rs must not run servers, watchers, or processes" >&2
     fail=1
 fi
+
+# Library crates must not reintroduce an asset concept of their own (D70).
+library_sources=()
+while IFS= read -r file; do
+    library_sources+=("$file")
+done < <(find crates/sundae/src crates/sundae-core/src crates/sundae-macros/src crates/sundae-routing/src -name '*.rs' | sort)
+if grep -nE 'asset!|AssetStrategy|AssetSource|HasAssets|\bAsset\b|sundae::image' "${library_sources[@]}" >/dev/null; then
+    echo "error: library crates must not contain asset declarations, strategies, or the Assets extractor" >&2
+    grep -nE 'asset!|AssetStrategy|AssetSource|HasAssets|\bAsset\b|sundae::image' "${library_sources[@]}" >&2 || true
+    fail=1
+fi
+
+# Examples prove the downstream boundary: the library example uses only
+# `sundae` and iced, and the Field Notes app crate uses only `sundae`.
+check_example_forbidden() {
+    local manifest="$1"
+    shift
+    local package_args=()
+    if [[ -n "${EXAMPLE_PACKAGE:-}" ]]; then
+        package_args=(-p "$EXAMPLE_PACKAGE")
+    fi
+    local tree
+    tree="$(cargo tree --manifest-path "$manifest" "${package_args[@]}" --prefix none --edges normal 2>/dev/null || true)"
+    for forbidden in "$@"; do
+        if grep -Eq "^${forbidden}( |$)" <<<"$tree"; then
+            echo "error: ${manifest} (${EXAMPLE_PACKAGE:-workspace}) must not depend on ${forbidden}" >&2
+            fail=1
+        fi
+    done
+}
+
+EXAMPLE_PACKAGE="" check_example_forbidden examples/library/Cargo.toml sundae-target sundae-vanilla-target sundae-web-target sundae-cli
+EXAMPLE_PACKAGE="field-notes-app" check_example_forbidden examples/field-notes/Cargo.toml sundae-target sundae-vanilla-target sundae-web-target sundae-cli
 
 if [[ "$fail" -ne 0 ]]; then
     exit 1

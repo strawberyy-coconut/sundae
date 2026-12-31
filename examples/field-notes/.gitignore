@@ -1,3 +1,5 @@
 /target
 /dist
 /.sundae-storage
+/*/target
+/*/dist
