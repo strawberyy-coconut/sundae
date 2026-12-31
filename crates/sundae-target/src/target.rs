@@ -2,9 +2,9 @@ use crate::{BundleArtifacts, BundleRequest, CompileTargetRequirement, Logger, Ta
 
 /// The delivery target contract.
 ///
-/// Targets are self-contained libraries. They receive a generic request and a
-/// logger, compile the application, and produce an output folder with the
-/// runnable/static artifacts and the assets needed at runtime.
+/// Targets are downstream metaframework libraries. They receive a generic
+/// request and a logger, compile the application, and produce an output folder
+/// with the runnable/static artifacts.
 pub trait Target: Send + Sync {
     /// The stable target name used in configuration and diagnostics.
     fn name(&self) -> &'static str;

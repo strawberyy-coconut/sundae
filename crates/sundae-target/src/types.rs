@@ -82,7 +82,7 @@ pub struct BundleArtifacts {
     pub target: String,
     /// Build profile.
     pub profile: Profile,
-    /// Output folder containing the bundled artifacts and assets.
+    /// Output folder containing the bundled artifacts.
     pub output_dir: PathBuf,
     /// Files produced inside `output_dir`.
     pub outputs: Vec<PathBuf>,

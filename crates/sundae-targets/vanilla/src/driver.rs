@@ -1,4 +1,4 @@
-use sundae_core::{Driver, HistoryEvent, MemoryDriver};
+use sundae::{Driver, HistoryEvent, MemoryDriver};
 
 /// The native history driver: an in-process path stack with a cursor.
 ///

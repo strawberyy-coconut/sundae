@@ -201,13 +201,6 @@ impl WebBuild {
         outputs.push(bootstrap_path);
         outputs.push(wasm_output);
 
-        let assets_source = plan.app_root.join("assets");
-        if assets_source.is_dir() {
-            let mut asset_outputs = Vec::new();
-            copy_dir(&assets_source, &staging.join("assets"), &mut asset_outputs)?;
-            outputs.extend(asset_outputs);
-        }
-
         replace_directory(&staging, output_dir)?;
         guard.disarm();
 
@@ -529,39 +522,6 @@ impl Drop for StagingGuard {
             let _ = fs::remove_dir_all(&self.path);
         }
     }
-}
-
-fn copy_dir(source: &Path, target: &Path, outputs: &mut Vec<PathBuf>) -> Result<(), TargetError> {
-    fs::create_dir_all(target).map_err(|error| {
-        TargetError::new(format!(
-            "could not create asset directory `{}`: {error}",
-            target.display()
-        ))
-    })?;
-    let entries = fs::read_dir(source).map_err(|error| {
-        TargetError::new(format!(
-            "could not read asset directory `{}`: {error}",
-            source.display()
-        ))
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|error| TargetError::new(error.to_string()))?;
-        let path = entry.path();
-        let destination = target.join(entry.file_name());
-        if path.is_dir() {
-            copy_dir(&path, &destination, outputs)?;
-        } else {
-            fs::copy(&path, &destination).map_err(|error| {
-                TargetError::new(format!(
-                    "could not copy asset `{}` to `{}`: {error}",
-                    path.display(),
-                    destination.display()
-                ))
-            })?;
-            outputs.push(destination);
-        }
-    }
-    Ok(())
 }
 
 fn hosting_document(title: &str, public_path: &str) -> String {

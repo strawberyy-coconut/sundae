@@ -1,12 +1,12 @@
 [package]
 name = "sundae-web-target"
-description = "Web delivery target for Sundae: wasm build, static bundle, and URL asset strategy"
+description = "Downstream web delivery target for Sundae: wasm build, static bundle, and browser host"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-sundae-core.workspace = true
+sundae.workspace = true
 sundae-target.workspace = true
 toml.workspace = true
 

@@ -7,9 +7,9 @@ use sundae_target::{
 
 /// Native desktop bundle target.
 ///
-/// Compiles the host application with Cargo and writes an output folder with
-/// the executable and a copy of `<app_root>/assets` beside it. Run the binary
-/// from the output folder so cwd-relative asset lookups find `assets/...`.
+/// Compiles the host application with Cargo and writes an output folder
+/// containing the executable. Static files the app reads at runtime are the
+/// application's responsibility; the target copies no asset directory.
 #[derive(Clone, Debug, Default)]
 pub struct NativeTarget {
     /// Cargo package to build (defaults to the manifest package).
@@ -114,16 +114,7 @@ impl Target for NativeTarget {
                 bundled_binary.display()
             ))
         })?;
-        let mut outputs = vec![bundled_binary.clone()];
-
-        let assets_source = request.app_root.join("assets");
-        if assets_source.is_dir() {
-            copy_dir(
-                &assets_source,
-                &request.output_dir.join("assets"),
-                &mut outputs,
-            )?;
-        }
+        let outputs = vec![bundled_binary.clone()];
 
         let mut artifacts = BundleArtifacts::new(self.name(), request.profile, &request.output_dir)
             .with_metadata("package", plan.package.clone())
@@ -192,39 +183,6 @@ fn executable_name(binary: &str) -> String {
     } else {
         binary.to_owned()
     }
-}
-
-fn copy_dir(source: &Path, target: &Path, outputs: &mut Vec<PathBuf>) -> Result<(), TargetError> {
-    fs::create_dir_all(target).map_err(|error| {
-        TargetError::new(format!(
-            "could not create asset directory `{}`: {error}",
-            target.display()
-        ))
-    })?;
-    let entries = fs::read_dir(source).map_err(|error| {
-        TargetError::new(format!(
-            "could not read asset directory `{}`: {error}",
-            source.display()
-        ))
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|error| TargetError::new(error.to_string()))?;
-        let path = entry.path();
-        let destination = target.join(entry.file_name());
-        if path.is_dir() {
-            copy_dir(&path, &destination, outputs)?;
-        } else {
-            fs::copy(&path, &destination).map_err(|error| {
-                TargetError::new(format!(
-                    "could not copy asset `{}` to `{}`: {error}",
-                    path.display(),
-                    destination.display()
-                ))
-            })?;
-            outputs.push(destination);
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

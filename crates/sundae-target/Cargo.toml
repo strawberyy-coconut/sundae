@@ -1,6 +1,6 @@
 [package]
 name = "sundae-target"
-description = "Target contract for Sundae delivery targets: traits and plain request/artifact structs"
+description = "Downstream delivery target contract for Sundae: traits and plain request/artifact structs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

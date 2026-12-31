@@ -1,14 +1,14 @@
 //! Web delivery for Sundae.
 //!
-//! The web target is a self-contained library: it owns wasm compilation and
-//! static distribution assembly, the browser history driver, wasm iced WebGL
-//! hosting, and the URL asset strategy. `sundae bundle` produces a static
-//! folder containing `index.html`, `bootstrap.js`, wasm glue, and the app's
-//! `assets/` directory.
+//! The web target is a downstream metaframework crate: it consumes the
+//! `sundae` library facade and owns wasm compilation and static distribution
+//! assembly, the browser history driver, and wasm iced WebGL hosting. `sundae
+//! bundle` produces a static folder containing `index.html`, `bootstrap.js`,
+//! and wasm glue. Static files the app fetches at runtime are the
+//! application's responsibility; the target copies no asset directory.
 
 #![forbid(unsafe_code)]
 
-mod asset;
 mod browser_driver;
 #[cfg(target_arch = "wasm32")]
 mod browser_window;
@@ -16,7 +16,6 @@ mod browser_window;
 mod host;
 mod target;
 
-pub use asset::Url;
 pub use browser_driver::{BrowserHistoryBackend, MemoryHistoryBackend, WebDriver};
 #[cfg(target_arch = "wasm32")]
 pub use browser_window::BrowserWindowBackend;

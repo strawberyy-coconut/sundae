@@ -1,9 +1,10 @@
 //! Sundae's target contract.
 //!
-//! A target owns delivery: compiling an application and producing an output
-//! folder that contains the runnable or static artifacts plus the assets needed
-//! at runtime. Targets are self-contained libraries; the CLI is a tool that
-//! calls them through this small contract, and never knows a concrete target.
+//! This crate belongs to the downstream metaframework layer. A target owns
+//! delivery: compiling an application and producing an output folder that
+//! contains the runnable or static artifacts. Targets are self-contained
+//! libraries; the CLI is a tool that calls them through this small contract,
+//! and never knows a concrete target.
 
 #![forbid(unsafe_code)]
 

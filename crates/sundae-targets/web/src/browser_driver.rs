@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use sundae_core::{Driver, HistoryEvent};
+use sundae::{Driver, HistoryEvent};
 
 /// The browser operations needed by [`WebDriver`].
 ///

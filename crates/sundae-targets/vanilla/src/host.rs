@@ -4,7 +4,7 @@
 
 pub use iced;
 use iced::{Element, Subscription, Task};
-use sundae_core::{Driver, HostedApp, RuntimeApp};
+use sundae::{Driver, HostedApp, RuntimeApp};
 
 use crate::NativeDriver;
 
@@ -33,9 +33,7 @@ impl Default for WindowConfig {
 /// Run a generated Sundae application in a native iced window.
 ///
 /// The host owns the history driver, drives each turn through [`HostedApp`],
-/// and folds history events back into the app. The default asset strategy
-/// resolves assets relative to the current working directory, so running from
-/// the project root or from a bundle folder finds `assets/...`.
+/// and folds history events back into the app.
 ///
 /// `--headless` resolves the initial location without opening a window and
 /// prints `resolved <location>`.

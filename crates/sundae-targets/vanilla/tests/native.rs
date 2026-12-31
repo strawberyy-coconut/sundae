@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use sundae_core::{Asset, AssetSource, AssetStrategy, Cwd, Dimensions, Driver};
+use sundae::Driver;
 use sundae_target::{BundleRequest, Profile, Target};
 use sundae_vanilla_target::{NativeDriver, NativeTarget};
 
@@ -32,24 +32,6 @@ fn native_driver_tracks_stack_and_events() {
     );
     let memory = driver.into_memory();
     assert_eq!(memory.current_path(), "/about");
-}
-
-#[test]
-fn cwd_asset_strategy_resolves_relative_to_working_directory() {
-    let asset = Asset::new(
-        "/assets/logo.png",
-        "/abs/assets/logo.png",
-        "image/png",
-        "abc",
-        Some(Dimensions {
-            width: 4,
-            height: 3,
-        }),
-    );
-    assert_eq!(
-        Cwd.resolve(&asset),
-        AssetSource::Path(PathBuf::from("assets/logo.png"))
-    );
 }
 
 #[test]

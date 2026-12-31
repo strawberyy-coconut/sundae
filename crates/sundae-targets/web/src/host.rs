@@ -6,7 +6,7 @@ use std::time::Duration;
 
 pub use iced;
 use iced::{Element, Subscription, Task};
-use sundae_core::{Driver, HostedApp, RuntimeApp};
+use sundae::{Driver, HostedApp, RuntimeApp};
 
 use crate::{BrowserWindowBackend, WebDriver};
 
@@ -40,7 +40,7 @@ where
     A::Message: Send + 'static,
 {
     let driver = WebDriver::browser();
-    let mut app = A::create_with_assets(Box::new(crate::Url::new("")));
+    let mut app = A::create();
     let location = driver.current_path();
     app.visit(&location);
     let tasks = app.take_pending_tasks();

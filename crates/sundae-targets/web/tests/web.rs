@@ -1,6 +1,6 @@
-use sundae_core::{Asset, AssetSource, AssetStrategy, Dimensions, Driver};
+use sundae::Driver;
 use sundae_target::{BundleRequest, CompileTargetRequirement, Profile, Target};
-use sundae_web_target::{MemoryHistoryBackend, Url, WebDriver, WebTarget};
+use sundae_web_target::{MemoryHistoryBackend, WebDriver, WebTarget};
 
 #[test]
 fn web_driver_tracks_browser_history() {
@@ -13,28 +13,6 @@ fn web_driver_tracks_browser_history() {
     assert!(events.iter().any(|event| event.location == "/notes"));
     driver.replace("/about");
     assert_eq!(driver.current_path(), "/about");
-}
-
-#[test]
-fn url_asset_strategy_resolves_logical_paths() {
-    let asset = Asset::new(
-        "/assets/logo.png",
-        "/abs/assets/logo.png",
-        "image/png",
-        "abc",
-        Some(Dimensions {
-            width: 4,
-            height: 3,
-        }),
-    );
-    assert_eq!(
-        Url::new("").resolve(&asset),
-        AssetSource::Url("/assets/logo.png".to_owned())
-    );
-    assert_eq!(
-        Url::new("/app").resolve(&asset),
-        AssetSource::Url("/app/assets/logo.png".to_owned())
-    );
 }
 
 #[test]

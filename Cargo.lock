@@ -2467,7 +2467,7 @@ version = "0.1.0"
 dependencies = [
  "iced",
  "serde",
- "sundae-core",
+ "sundae",
  "sundae-target",
  "toml 0.8.23",
 ]
@@ -2479,7 +2479,7 @@ dependencies = [
  "iced",
  "js-sys",
  "serde_json",
- "sundae-core",
+ "sundae",
  "sundae-target",
  "toml 0.8.23",
  "wasm-bindgen",
