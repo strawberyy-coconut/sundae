@@ -158,13 +158,6 @@ impl From<CacheMsg> for Upstream {
 }
 
 impl UpstreamTarget for Upstream {
-    fn target_rank(&self) -> u32 {
-        match self {
-            Self::Layout(_) => 2,
-            Self::Session(_) | Self::Cache(_) => 0,
-        }
-    }
-
     fn target_name(&self) -> &'static str {
         match self {
             Self::Layout(_) => "layout",

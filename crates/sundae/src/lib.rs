@@ -17,12 +17,12 @@ pub use iced_widget::core::{
 pub use sundae_core::{
     Capture, Cmd, ConflictPolicy, Delivery, Extractor, FromRef, Guard, GuardResolution,
     HasCaptures, HasLayout, HasPathTail, HasQuery, HasRouteInfo, HasShared, History, HistoryAction,
-    HistoryEvent, HostedApp, InstanceId, InstanceIdAllocator, InstanceKey, InstanceSet,
-    LayoutOwner, LiveInstance, MAX_GUARD_REDIRECTS, MAX_UPSTREAM_WAVES, MemoryHistory, Nav,
-    NavAccumulator, NavConflict, NodeId, NodeKind, Path, Query, QueryError, RedirectLoop,
-    RouteChain, RouteInfo, RouteNode, RouteTree, RuntimeApp, Scope, Subscription, Task,
-    TransitionOutcome, TransitionPlan, TreeError, TurnEffects, UpstreamTarget, WaveLimitExceeded,
-    drain_upstream_waves, plan_transition, resolve_guards, run_turn,
+    HistoryEvent, HostedApp, InitNavigationLimitExceeded, InstanceId, InstanceIdAllocator,
+    InstanceKey, InstanceSet, LayoutOwner, LiveInstance, MAX_GUARD_REDIRECTS,
+    MAX_INIT_NAVIGATION_HOPS, MemoryHistory, Nav, NavAccumulator, NavConflict, NodeId, NodeKind,
+    Path, Query, QueryError, RedirectLoop, RouteChain, RouteInfo, RouteNode, RouteTree, RuntimeApp,
+    Scope, Subscription, Task, TransitionOutcome, TransitionPlan, TreeError, TurnEffects,
+    UpstreamTarget, drain_upstream, plan_transition, resolve_guards, run_turn,
 };
 pub use sundae_macros::routes;
 pub use sundae_routing::{

@@ -3,7 +3,7 @@ mod support;
 #[cfg(debug_assertions)]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use sundae_core::{TurnEffects, WaveLimitExceeded, run_turn};
+use sundae_core::{InitNavigationLimitExceeded, TurnEffects, run_turn};
 use support::app_fixture::{
     AppMessage, CacheMsg, FixtureApp, LoadState, PageMsg, PageState, Route,
 };
@@ -14,7 +14,7 @@ use support::panic_message;
 fn run_page_turn(
     app: &mut FixtureApp,
     message: PageMsg,
-) -> Result<TurnEffects<AppMessage>, WaveLimitExceeded> {
+) -> Result<TurnEffects<AppMessage>, InitNavigationLimitExceeded> {
     let root = app.page_message(message);
     run_turn(app, root)
 }
@@ -91,7 +91,7 @@ fn guard_observes_sign_out_before_navigation_and_redirects() {
 }
 
 #[test]
-fn wave_targets_are_ordered_innermost_first_with_shared_last() {
+fn upstream_targets_apply_in_emission_order() {
     let mut app = FixtureApp::new();
 
     let effects = run_page_turn(&mut app, PageMsg::SignInBannerAndGoAdmin).unwrap();
@@ -109,12 +109,12 @@ fn wave_targets_are_ordered_innermost_first_with_shared_last() {
     let resolve = position(&log, "resolve:Push(Admin)");
     let guard = position(&log, "guard:admin:allow");
 
-    // The page emitted Session before Layout, but the layout target is inner
-    // and therefore applied first in the wave.
+    // The page emitted Session before Layout, so the root message applies
+    // first and the layout message applies next.
     assert!(
-        page_update < layout_update
-            && layout_update < session_update
-            && session_update < resolve
+        page_update < session_update
+            && session_update < layout_update
+            && layout_update < resolve
             && resolve < guard,
         "{log:#?}"
     );

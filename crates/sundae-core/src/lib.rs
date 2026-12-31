@@ -11,7 +11,7 @@
 //! - Milestone 1: [`RouteTree`], [`InstanceSet`], [`RouteChain`],
 //!   [`plan_transition`], and [`History`].
 //! - Milestone 2: [`Cmd`], [`Nav`], [`NavAccumulator`],
-//!   [`drain_upstream_waves`], [`run_turn`], and [`RuntimeApp`].
+//!   [`drain_upstream`], [`run_turn`], and [`RuntimeApp`].
 
 #![forbid(unsafe_code)]
 
@@ -51,8 +51,8 @@ pub use history::{History, HistoryAction, HistoryEvent, MemoryHistory};
 pub use identity::{Capture, InstanceId, InstanceIdAllocator, InstanceKey, NodeId};
 pub use instances::{Delivery, InstanceSet, LiveInstance, TransitionOutcome};
 pub use runtime::{
-    HostedApp, MAX_UPSTREAM_WAVES, RuntimeApp, TurnEffects, WaveLimitExceeded,
-    drain_upstream_waves, run_turn,
+    HostedApp, InitNavigationLimitExceeded, MAX_INIT_NAVIGATION_HOPS, RuntimeApp, TurnEffects,
+    drain_upstream, run_turn,
 };
 pub use tree::{NodeKind, RouteNode, RouteTree, TreeError};
 

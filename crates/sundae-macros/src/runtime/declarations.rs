@@ -13,7 +13,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let layout_tys = &model.layout_tys;
     let layout_msg_tys = &model.layout_msg_tys;
     let layout_owner_names = &model.layout_owner_names;
-    let layout_depths = &model.layout_depths;
     let page_variants = &model.page_variants;
     let page_tys = &model.page_tys;
     let page_msg_tys = &model.page_msg_tys;
@@ -69,20 +68,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 }
             });
 
-    let upstream_rank_arms = layouts
-        .iter()
-        .enumerate()
-        .map(|(index, layout)| {
-            let variant = &layout.variant;
-            let depth = layout_depths[index];
-            quote!(AppUpstream::#variant(_) => #depth)
-        })
-        .chain(
-            model
-                .root
-                .as_ref()
-                .map(|_| quote!(AppUpstream::Shared(_) => 0u32)),
-        );
     let upstream_name_arms = layouts
         .iter()
         .enumerate()
@@ -97,15 +82,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 .as_ref()
                 .map(|_| quote!(AppUpstream::Shared(_) => #root_name)),
         );
-    let upstream_rank_match = if upstream_variants.is_empty() {
-        quote!(match *self {})
-    } else {
-        quote! {
-            match self {
-                #(#upstream_rank_arms),*
-            }
-        }
-    };
     let upstream_name_match = if upstream_variants.is_empty() {
         quote!(match *self {})
     } else {
@@ -227,10 +203,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         #from_shared_impl
 
         impl #facade::UpstreamTarget for AppUpstream {
-            fn target_rank(&self) -> u32 {
-                #upstream_rank_match
-            }
-
             fn target_name(&self) -> &'static str {
                 #upstream_name_match
             }

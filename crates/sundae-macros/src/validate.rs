@@ -61,7 +61,6 @@ pub(crate) struct PageKey {
 
 pub(crate) struct LayoutInfo {
     pub node_id: u32,
-    pub depth: u32,
     pub variant: Ident,
     pub node_msg: Ident,
     pub layout_ty: Path,
@@ -330,10 +329,8 @@ impl Builder {
         let index = self.layouts.len();
         let variant = Ident::new(&info.base_name, ty.span());
         let node_id = self.alloc_node_id();
-        let depth = context.layouts.len() as u32 + 1;
         self.layouts.push(LayoutInfo {
             node_id,
-            depth,
             variant: variant.clone(),
             node_msg: node_msg.clone(),
             layout_ty: ty.clone(),

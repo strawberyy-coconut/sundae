@@ -37,8 +37,8 @@ lifecycle functions as sibling items of the page/layout/root module named in the
 `Cmd<M, U, R>` carries tasks (`M`), upstream messages (`U`), and navigation (`R`) as explicit
 effect type parameters. Generated route tables export `pub type Cmd<M> = sundae::Cmd<M, Upstream, Route>;`
 for owner modules, removing per-message trait impls. `Upstream` is a concrete internal enum with
-one `Shared(root::Message)` variant plus one variant per layout message; upstream target metadata
-orders layouts innermost first and the root state scope last (`rank 0`).
+one `Shared(root::Message)` variant plus one variant per layout message; every variant addresses
+a strict ancestor of the emitter in the static route tree.
 
 Expansion generates the closed internal types inside a `#[doc(hidden)] pub mod __sundae` and
 re-exports only `Route`, `App`, `AppMessage`, and `Cmd` from the table module: route table
@@ -57,7 +57,7 @@ that runtime with its route accessors; core blanket implementations supply its `
 `HostedApp`, extractor, and layout-lookup traits through an `AppHandle` marker. It provides:
 
 - `App::new(shared)` and `App::visit(target)` for route matching, guard resolution, and mounting;
-- `App::update(message)` for one complete runtime turn (dispatch, upstream waves, navigation
+- `App::update(message)` for one complete runtime turn (dispatch, upstream drain, navigation
   resolution, init-command settlement, then task/subscription collection);
 - `App::location()`, `pending_history_action()`, `take_history_action()`, `flush_history(history)`,
   `update_with_history(history, message)`, `handle_history_event(event)`, and `navigate(history, target)`
@@ -97,8 +97,8 @@ Guard functions return `sundae::Guard<Route>`. A guard `NotFound` clears the mou
 to the app not-found state; a redirect loop records the attempted route chain in `guard_loop()`.
 Each page and layout `init`/`update` call receives a private extractor context exposing the shared
 type, matched captures, query, route metadata, wildcard tail, and mounted ancestor layouts for
-`Scope` handles. Upstream messages drain in the fixed wave order, and task results addressed to an
-unmounted page or layout instance are discarded.
+`Scope` handles. Upstream messages drain synchronously in emission order, and task results
+addressed to an unmounted page or layout instance are discarded.
 
 ## One update shape
 
@@ -158,17 +158,17 @@ All channels are values. A task runs only after the synchronous state transition
 For one root update, the order is fixed:
 
 1. Dispatch the incoming message to its owner and run that owner’s `update`.
-2. Drain messages emitted to ancestor owners in synchronous waves. Within a wave, messages are
-   applied FIFO, with drivers ordered innermost first and the app shared owner last; messages emitted
-   by an ancestor during the drain are queued for the next wave. Applying an ancestor message never
-   runs async work inline. The drain has a cap of 64 waves; exceeding it is a programming error that
-   names the owner chain.
+2. Drain messages emitted to ancestor owners synchronously in emission order. Messages emitted by
+   an owner while handling an upstream message join the tail of the same queue. Applying an
+   ancestor message never runs async work inline. The drain needs no cap: upstream messages only
+   address strict ancestors in the static route tree, so the queue always terminates.
 3. Resolve the resulting navigation intent. Guards see the state produced by steps 1 and 2.
    Navigation resolves once, after the entire drain. Every navigation intent produced during the
    drain is collected: a second intent is a programming error with the emitting owners named; debug
    builds panic and release builds keep the first intent in resolution order.
 4. Settle any commands produced by owners initialized while mounting, resolving navigation they
-   request until no init commands remain.
+   request until no init commands remain. Because init navigation can mount an owner whose init
+   navigates again, this loop has a separate hop limit of 64; exceeding it reports the owner chain.
 5. Start the collected tasks and subscriptions.
 
 Tasks and subscriptions deliver results as later messages. This ordering makes “update session,

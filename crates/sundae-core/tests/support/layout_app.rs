@@ -8,10 +8,10 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 use sundae_core::{
-    Capture, Cmd as CoreCmd, Extractor, FromRef, Guard, GuardResolution, HasCaptures, HasLayout,
-    HasQuery, HasRouteInfo, HasShared, InstanceId, InstanceIdAllocator, InstanceKey, InstanceSet,
+    Capture, Cmd as CoreCmd, FromRef, Guard, GuardResolution, HasCaptures, HasLayout, HasQuery,
+    HasRouteInfo, HasShared, InstanceId, InstanceIdAllocator, InstanceKey, InstanceSet,
     LayoutOwner, Nav, NavAccumulator, NodeId, Path, Query, RouteChain, RouteInfo, Scope,
-    UpstreamTarget, call_guard, call_init, call_update, drain_upstream_waves, plan_transition,
+    UpstreamTarget, call_guard, call_init, call_update, drain_upstream, plan_transition,
     resolve_guards,
 };
 use sundae_routing::{normalize_path, split_target};
@@ -96,14 +96,6 @@ impl From<SettingsMsg> for Upstream {
 }
 
 impl UpstreamTarget for Upstream {
-    fn target_rank(&self) -> u32 {
-        match self {
-            Self::Tabs(_) => 3,
-            Self::Shell(_) => 2,
-            Self::Session(_) | Self::Settings(_) => 0,
-        }
-    }
-
     fn target_name(&self) -> &'static str {
         match self {
             Self::Tabs(_) => "tabs",
@@ -200,7 +192,6 @@ impl<'a> FromRef<'a> for SessionView<'a> {
     }
 }
 
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettingsState {
     pub greeting: String,
@@ -230,7 +221,6 @@ impl<'a> FromRef<'a> for SettingsView<'a> {
         Self(&shared.settings)
     }
 }
-
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shared {
@@ -878,16 +868,11 @@ impl LayoutApp {
         let command = self.dispatch_page_update(message);
         let mut navigation = NavAccumulator::new();
         let initial = absorb(command, "page", &mut navigation);
-        let owners = ["page", "tabs", "shell", "session", "settings"];
-        let drain = drain_upstream_waves(initial, &owners, |upstream| {
+        drain_upstream(initial, |upstream| {
             let owner = upstream.target_name();
             let command = self.deliver_upstream(upstream);
             absorb(command, owner, &mut navigation)
         });
-        if let Err(error) = drain {
-            self.push_log(format!("wave-limit:{}", error.limit()));
-            return;
-        }
         if let Some(intent) = navigation.into_intent() {
             self.apply_nav(intent);
         }

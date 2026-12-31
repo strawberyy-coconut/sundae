@@ -73,7 +73,7 @@ fn child_navigation_preserves_layout_state_and_handles_scope_messages() {
 
     // The page sends to its parent tabs layout via Scope::send; the tabs
     // layout reads its ancestor shell view and sends a message to it. Both
-    // ancestor updates happen after the page update in synchronous waves.
+    // ancestor updates happen after the page update in the same synchronous drain.
     app.send_page(PageMsg::SelectTab("activity".to_owned()));
 
     let tabs = app.tabs.as_ref().unwrap();

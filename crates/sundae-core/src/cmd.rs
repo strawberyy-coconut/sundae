@@ -3,16 +3,13 @@ use std::fmt;
 use iced_futures::MaybeSend;
 use iced_runtime::Task;
 
-/// Where an upstream message sits in the ancestor chain for wave ordering.
+/// An upstream message addressed to an owner above its emitter.
 ///
-/// Generated upstream enums implement this trait. A larger rank is applied
-/// earlier in a synchronous wave (innermost layout first); the app shared
-/// owner uses rank `0` so it is applied last. The name is carried for
-/// diagnostics such as conflicting navigation intents and wave-limit errors.
+/// Generated upstream enums implement this trait. Upstream messages only
+/// travel to strict ancestors in the static route tree, so draining them
+/// always terminates. The name is carried for diagnostics such as conflicting
+/// navigation intents.
 pub trait UpstreamTarget {
-    /// Ordering rank within one wave; higher ranks are applied first.
-    fn target_rank(&self) -> u32;
-
     /// Human-readable owner name for diagnostics.
     fn target_name(&self) -> &'static str;
 }
@@ -212,7 +209,7 @@ pub type CommandParts<M, U, R> = (Task<M>, Vec<U>, Option<Nav<R>>);
 /// upstream and route types.
 ///
 /// All channels are values. Tasks start only after the synchronous state
-/// transition, ancestor wave drain, and navigation resolution have completed.
+/// transition, upstream drain, and navigation resolution have completed.
 #[must_use = "a Cmd must be returned to the runtime to take effect"]
 pub struct Cmd<M, U = (), R = ()> {
     tasks: Task<M>,
@@ -500,10 +497,6 @@ mod tests {
     }
 
     impl UpstreamTarget for Upstream {
-        fn target_rank(&self) -> u32 {
-            1
-        }
-
         fn target_name(&self) -> &'static str {
             "layout"
         }

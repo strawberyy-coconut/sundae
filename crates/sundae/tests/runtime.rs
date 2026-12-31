@@ -38,7 +38,7 @@ mod app {
 
     pub mod session {
         use super::Cmd;
-        use sundae::{Extractor, FromRef, HasShared};
+        use sundae::FromRef;
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct State {
@@ -976,29 +976,18 @@ fn generated_app_handles_path_tail_and_navigation_from_page_commands() {
 }
 
 #[test]
-fn generated_upstream_order_puts_innermost_layout_before_shared_scope() {
-    assert!(
-        AppUpstream::UsersLayout(users::Message::Refresh).target_rank()
-            > AppUpstream::Shell(shell::Message::SetBanner("x".to_owned())).target_rank()
-    );
-    assert_eq!(
-        AppUpstream::Shared(state::Message::Session(session::Message::SignOut)).target_rank(),
-        0
-    );
+fn generated_upstream_names_identify_target_owners() {
     assert_eq!(
         AppUpstream::UsersLayout(users::Message::Refresh).target_name(),
         "users::Layout"
     );
     assert_eq!(
+        AppUpstream::Shell(shell::Message::SetBanner("x".to_owned())).target_name(),
+        "shell::Shell"
+    );
+    assert_eq!(
         AppUpstream::Shared(state::Message::Session(session::Message::SignOut)).target_name(),
         "state"
-    );
-    let lifted: AppUpstream = users::Message::Refresh.into();
-    assert_eq!(lifted, AppUpstream::UsersLayout(users::Message::Refresh));
-    let from_shared: AppUpstream = state::Message::Session(session::Message::SignIn(1)).into();
-    assert_eq!(
-        from_shared,
-        AppUpstream::Shared(state::Message::Session(session::Message::SignIn(1)))
     );
 }
 
@@ -1159,7 +1148,7 @@ mod bare {
     }
 
     pub mod shared {
-        use sundae::{Extractor, FromRef, HasShared};
+        use sundae::FromRef;
 
         #[derive(Clone, Copy)]
         pub struct View<'a>(&'a super::Shared);
@@ -1177,7 +1166,6 @@ mod bare {
                 Self(shared)
             }
         }
-
     }
 
     sundae::routes! {

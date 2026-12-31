@@ -4,7 +4,7 @@
 //! table, plus a small [`AppSpec`] adapter that describes how those types
 //! initialize, update, view, and subscribe to their owners. This module owns
 //! the state machine that drives them: route matching and guards, mounting
-//! and transitions, history resolution, turn ordering, and upstream waves.
+//! and transitions, history resolution, turn ordering, and upstream draining.
 
 use std::ops::{Deref, DerefMut};
 
@@ -14,7 +14,7 @@ use sundae_routing::{MatchError, PathTail, normalize_path, split_target};
 
 use crate::extract::{HasCaptures, HasPathTail, HasQuery, HasRouteInfo, HasShared, RouteInfo};
 use crate::runtime::{
-    HostedApp, RuntimeApp, TurnEffects, WaveLimitExceeded, run_turn, settle_init_effects,
+    HostedApp, InitNavigationLimitExceeded, RuntimeApp, TurnEffects, run_turn, settle_init_effects,
 };
 use crate::{
     Cmd, Guard, GuardResolution, HasLayout, History, HistoryAction, HistoryEvent, InstanceId,
@@ -521,7 +521,7 @@ impl<S: AppSpec> Runtime<S> {
     pub fn update(
         &mut self,
         message: impl Into<AppMessageOf<S>>,
-    ) -> Result<TurnEffects<AppMessageOf<S>>, WaveLimitExceeded> {
+    ) -> Result<TurnEffects<AppMessageOf<S>>, InitNavigationLimitExceeded> {
         self.pending_history = None;
         let message: AppMessageOf<S> = message.into();
         let mut effects = run_turn(self, message)?;
@@ -540,7 +540,7 @@ impl<S: AppSpec> Runtime<S> {
         &mut self,
         history: &mut impl History,
         message: impl Into<AppMessageOf<S>>,
-    ) -> Result<TurnEffects<AppMessageOf<S>>, WaveLimitExceeded> {
+    ) -> Result<TurnEffects<AppMessageOf<S>>, InitNavigationLimitExceeded> {
         let effects = self.update(message)?;
         self.flush_history(history);
         Ok(effects)
@@ -564,10 +564,8 @@ impl<S: AppSpec> Runtime<S> {
     }
 
     fn settle_pending_init(&mut self) -> Task<AppMessageOf<S>> {
-        let owners = <Self as RuntimeApp>::owner_chain(self);
-        let owner_refs: Vec<&str> = owners.iter().map(String::as_str).collect();
         let mut tasks: Vec<Task<AppMessageOf<S>>> = Vec::new();
-        if let Ok(Some(action)) = settle_init_effects(self, &owner_refs, &mut tasks) {
+        if let Ok(Some(action)) = settle_init_effects(self, &mut tasks) {
             self.pending_history = Some(action);
         }
         if tasks.is_empty() {
@@ -1005,7 +1003,7 @@ impl<S: AppSpec> HostedApp for Runtime<S> {
     fn update_with_effects(
         &mut self,
         message: AppMessageOf<S>,
-    ) -> Result<TurnEffects<AppMessageOf<S>>, WaveLimitExceeded> {
+    ) -> Result<TurnEffects<AppMessageOf<S>>, InitNavigationLimitExceeded> {
         Runtime::update(self, message)
     }
 
@@ -1133,7 +1131,7 @@ impl<T: AppHandle> HostedApp for T {
     fn update_with_effects(
         &mut self,
         message: Self::Message,
-    ) -> Result<TurnEffects<Self::Message>, WaveLimitExceeded> {
+    ) -> Result<TurnEffects<Self::Message>, InitNavigationLimitExceeded> {
         Runtime::update(&mut **self, message)
     }
 

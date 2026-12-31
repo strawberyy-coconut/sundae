@@ -7,88 +7,62 @@ use iced_futures::MaybeSend;
 
 use crate::{Cmd, History, HistoryAction, HistoryEvent, Nav, NavAccumulator, UpstreamTarget};
 
-/// Maximum number of synchronous ancestor-message waves in one root update.
-pub const MAX_UPSTREAM_WAVES: usize = 64;
+/// Maximum number of init-driven navigation settlements in one root update.
+///
+/// Upstream messages need no cap: they only travel to strict ancestors in a
+/// static tree, so a drain always terminates. Init commands are different: an
+/// init may navigate, which can mount an owner whose init navigates again.
+pub const MAX_INIT_NAVIGATION_HOPS: usize = 64;
 
-/// The upstream wave cap was exceeded.
+/// Owner `init` commands kept navigating past the per-turn hop limit.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WaveLimitExceeded {
+pub struct InitNavigationLimitExceeded {
     limit: usize,
     owners: Vec<String>,
 }
 
-impl WaveLimitExceeded {
-    /// The wave limit that was reached.
+impl InitNavigationLimitExceeded {
+    /// The hop limit that was reached.
     pub fn limit(&self) -> usize {
         self.limit
     }
 
-    /// The owner chain names captured when the limit was exceeded.
+    /// The owner chain names captured when the limit was reached.
     pub fn owners(&self) -> &[String] {
         &self.owners
     }
 }
 
-impl fmt::Display for WaveLimitExceeded {
+impl fmt::Display for InitNavigationLimitExceeded {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "upstream messages exceeded {} synchronous waves (owner chain: {})",
+            "owner init commands exceeded {} navigation hops (owner chain: {})",
             self.limit,
             self.owners.join(" -> ")
         )
     }
 }
 
-impl std::error::Error for WaveLimitExceeded {}
+impl std::error::Error for InitNavigationLimitExceeded {}
 
-/// Apply upstream messages in synchronous waves until no more are produced.
+/// Apply upstream messages synchronously in emission order.
 ///
-/// `initial` is the first wave emitted by the root update. Within a wave,
-/// messages are applied FIFO with targets ordered innermost first: a stable
-/// sort by descending [`UpstreamTarget::target_rank`] keeps FIFO order among
-/// equal ranks. Messages emitted by an owner while a wave is being applied are
-/// queued for the next wave, never applied inline in the current wave.
-///
-/// A wave that would exceed [`MAX_UPSTREAM_WAVES`] returns
-/// [`WaveLimitExceeded`] naming `owners`; the closure's return value is the
-/// next wave produced by the owner that handled the message.
-///
-/// Returns the number of waves applied (`0` when `initial` is empty).
-pub fn drain_upstream_waves<U: UpstreamTarget>(
+/// Messages are popped FIFO from `initial`; the closure returns any messages
+/// the handling owner emitted, which join the tail of the same queue. The
+/// drain always terminates because upstream messages only address strict
+/// ancestors in a static tree. Returns the number of messages applied.
+pub fn drain_upstream<U: UpstreamTarget>(
     initial: Vec<U>,
-    owners: &[&str],
     mut apply: impl FnMut(U) -> Vec<U>,
-) -> Result<usize, WaveLimitExceeded> {
-    if initial.is_empty() {
-        return Ok(0);
+) -> usize {
+    let mut queue = std::collections::VecDeque::from(initial);
+    let mut applied = 0;
+    while let Some(message) = queue.pop_front() {
+        applied += 1;
+        queue.extend(apply(message));
     }
-
-    let mut wave = initial;
-    let mut waves = 0;
-
-    loop {
-        if waves == MAX_UPSTREAM_WAVES {
-            return Err(WaveLimitExceeded {
-                limit: MAX_UPSTREAM_WAVES,
-                owners: owners.iter().map(|owner| (*owner).to_owned()).collect(),
-            });
-        }
-
-        waves += 1;
-        // Stable sort: rank descending, FIFO within the same target rank.
-        wave.sort_by_key(|message| std::cmp::Reverse(message.target_rank()));
-
-        let mut next = Vec::new();
-        for message in wave.drain(..) {
-            next.extend(apply(message));
-        }
-
-        if next.is_empty() {
-            return Ok(waves);
-        }
-        wave = next;
-    }
+    applied
 }
 
 /// The application boundary driven by [`run_turn`].
@@ -109,7 +83,7 @@ pub trait RuntimeApp: Sized {
     /// The app-level message type.
     type Message: MaybeSend + 'static;
 
-    /// Owner names, innermost first, used in wave-limit diagnostics.
+    /// Owner names, innermost first, used in diagnostics.
     fn owner_chain(&self) -> Vec<String>;
 
     /// Dispatch a root message to its owner, returning that owner's name for
@@ -187,7 +161,7 @@ pub trait HostedApp: RuntimeApp + 'static {
     fn update_with_effects(
         &mut self,
         message: Self::Message,
-    ) -> Result<TurnEffects<Self::Message>, WaveLimitExceeded>;
+    ) -> Result<TurnEffects<Self::Message>, InitNavigationLimitExceeded>;
 
     /// Apply any pending resolved history operation to `history`.
     fn flush_history(&mut self, history: &mut impl History);
@@ -199,7 +173,7 @@ pub trait HostedApp: RuntimeApp + 'static {
 /// The effects produced by one completed turn, ready for the target runtime.
 ///
 /// Tasks and subscriptions are returned only after the synchronous update, the
-/// ancestor wave drain, and navigation resolution have completed. The target
+/// upstream drain, and navigation resolution have completed. The target
 /// starts `tasks` then `subscriptions` when it receives them from the runtime.
 pub struct TurnEffects<M> {
     tasks: Task<M>,
@@ -250,8 +224,8 @@ impl<M: 'static> TurnEffects<M> {
 /// Run one complete synchronous turn in the fixed runtime order:
 ///
 /// 1. dispatch the incoming message to its owner and collect that command;
-/// 2. drain ancestor messages in synchronous waves (innermost first, shared
-///    last, 64-wave cap);
+/// 2. drain upstream messages synchronously in emission order, applying
+///    messages emitted by ancestors to the tail of the same queue;
 /// 3. resolve the single navigation intent once, after the drain, so guards
 ///    observe updated state;
 /// 4. settle any commands produced by owners initialized while mounting,
@@ -263,28 +237,24 @@ impl<M: 'static> TurnEffects<M> {
 pub fn run_turn<A: RuntimeApp>(
     app: &mut A,
     message: A::Message,
-) -> Result<TurnEffects<A::Message>, WaveLimitExceeded> {
-    let owners = app.owner_chain();
-    let owner_refs: Vec<&str> = owners.iter().map(String::as_str).collect();
-
+) -> Result<TurnEffects<A::Message>, InitNavigationLimitExceeded> {
     let mut navigation = NavAccumulator::new();
     let mut tasks: Vec<Task<A::Message>> = Vec::new();
 
     let (initial_owner, command) = app.update(message);
     settle_commands(
         [(command, initial_owner)],
-        &owner_refs,
         &mut navigation,
         &mut tasks,
         |upstream| app.deliver_upstream(upstream),
-    )?;
+    );
 
     let mut history = match navigation.into_intent() {
         Some(intent) => app.resolve_navigation(intent),
         None => None,
     };
 
-    if let Some(init_history) = settle_init_effects(app, &owner_refs, &mut tasks)? {
+    if let Some(init_history) = settle_init_effects(app, &mut tasks)? {
         history = Some(init_history);
     }
 
@@ -302,17 +272,15 @@ pub fn run_turn<A: RuntimeApp>(
     })
 }
 
-/// Absorb a batch of commands, drain the upstream messages they emit in
-/// synchronous waves, and fold every resulting task and navigation intent into
+/// Absorb a batch of commands, drain the upstream messages they emit
+/// synchronously, and fold every resulting task and navigation intent into
 /// the shared turn accumulators.
 pub(crate) fn settle_commands<M: 'static, U, R>(
     commands: impl IntoIterator<Item = (Cmd<M, U, R>, &'static str)>,
-    owner_refs: &[&str],
     navigation: &mut NavAccumulator<R>,
     tasks: &mut Vec<Task<M>>,
     mut deliver: impl FnMut(U) -> Cmd<M, U, R>,
-) -> Result<(), WaveLimitExceeded>
-where
+) where
     U: UpstreamTarget,
     R: PartialEq,
 {
@@ -321,42 +289,45 @@ where
         upstream.extend(absorb(command, emitter, navigation, tasks));
     }
 
-    drain_upstream_waves(upstream, owner_refs, |upstream| {
+    drain_upstream(upstream, |upstream| {
         let owner = upstream.target_name();
         let command = deliver(upstream);
         absorb(command, owner, navigation, tasks)
-    })?;
-    Ok(())
+    });
 }
 
 /// Settle commands produced by owner `init` functions and the navigation they
 /// request, repeating while mounting owners produces more init commands.
 pub(crate) fn settle_init_effects<A: RuntimeApp>(
     app: &mut A,
-    owner_refs: &[&str],
     tasks: &mut Vec<Task<A::Message>>,
-) -> Result<Option<HistoryAction>, WaveLimitExceeded> {
+) -> Result<Option<HistoryAction>, InitNavigationLimitExceeded> {
     let mut history = None;
-    for _ in 0..MAX_UPSTREAM_WAVES {
+    for hop in 0..=MAX_INIT_NAVIGATION_HOPS {
         let commands = app.take_init_commands();
         if commands.is_empty() {
-            break;
+            return Ok(history);
+        }
+        if hop == MAX_INIT_NAVIGATION_HOPS {
+            return Err(InitNavigationLimitExceeded {
+                limit: MAX_INIT_NAVIGATION_HOPS,
+                owners: app.owner_chain(),
+            });
         }
         let mut navigation = NavAccumulator::new();
         settle_commands(
             commands.into_iter().map(|command| (command, "init")),
-            owner_refs,
             &mut navigation,
             tasks,
             |upstream| app.deliver_upstream(upstream),
-        )?;
+        );
         if let Some(intent) = navigation.into_intent()
             && let Some(action) = app.resolve_navigation(intent)
         {
             history = Some(action);
         }
     }
-    Ok(history)
+    unreachable!("init hop loop returns or errors at the limit")
 }
 
 fn absorb<M: 'static, U, R: PartialEq>(

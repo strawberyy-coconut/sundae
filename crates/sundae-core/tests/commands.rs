@@ -43,13 +43,6 @@ impl From<LayoutMsg> for Upstream {
 }
 
 impl UpstreamTarget for Upstream {
-    fn target_rank(&self) -> u32 {
-        match self {
-            Self::Layout(_) => 1,
-            Self::Shared(_) => 0,
-        }
-    }
-
     fn target_name(&self) -> &'static str {
         match self {
             Self::Layout(_) => "layout",
@@ -236,12 +229,6 @@ enum RootUpstream {
 }
 
 impl UpstreamTarget for RootUpstream {
-    fn target_rank(&self) -> u32 {
-        match self {
-            Self::Lifted(inner) => inner.target_rank(),
-        }
-    }
-
     fn target_name(&self) -> &'static str {
         match self {
             Self::Lifted(inner) => inner.target_name(),

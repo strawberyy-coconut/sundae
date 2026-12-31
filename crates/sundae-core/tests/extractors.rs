@@ -49,10 +49,6 @@ impl From<TabsMsg> for Upstream {
 type Cmd<M> = CoreCmd<M, Upstream, Route>;
 
 impl UpstreamTarget for Upstream {
-    fn target_rank(&self) -> u32 {
-        1
-    }
-
     fn target_name(&self) -> &'static str {
         "tabs"
     }
@@ -88,7 +84,6 @@ impl<'a> FromRef<'a> for SessionView<'a> {
         Self(&shared.session)
     }
 }
-
 
 struct Tabs {
     open: bool,

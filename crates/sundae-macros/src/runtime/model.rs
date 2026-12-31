@@ -23,7 +23,6 @@ pub(super) struct RuntimeModel<'a> {
     pub layout_init_fns: Vec<syn::Path>,
     pub layout_subscription_fns: Vec<syn::Path>,
     pub layout_owner_names: Vec<&'a str>,
-    pub layout_depths: Vec<u32>,
     pub layout_accessors: Vec<Ident>,
 
     pub page_variants: Vec<&'a Ident>,
@@ -86,7 +85,6 @@ impl<'a> RuntimeModel<'a> {
             .iter()
             .map(|layout| layout.owner_name.as_str())
             .collect();
-        let layout_depths: Vec<u32> = layouts.iter().map(|layout| layout.depth).collect();
         let layout_accessors: Vec<Ident> = layout_variants
             .iter()
             .map(|variant| format_ident!("layout_{}", naming::snake_case(&variant.to_string())))
@@ -157,7 +155,6 @@ impl<'a> RuntimeModel<'a> {
             layout_init_fns,
             layout_subscription_fns,
             layout_owner_names,
-            layout_depths,
             layout_accessors,
             page_variants,
             page_tys,

@@ -10,7 +10,7 @@ tests the next step depends on.
 The library is implemented and tested:
 
 - Route tree, `sundae-routing` path rules, matchit validation, reverse routing, and instance chains.
-- Commands, navigation intents, turn ordering, ancestor message waves, and stale-result rejection.
+- Commands, navigation intents, turn ordering, ancestor message draining, and stale-result rejection.
 - `routes!` topology macro with compile-fail coverage, hidden generated internals, root state scope support, and explicit-effect command aliases.
 - Layouts, extractors (`FromRef`, `Scope`, `Path<T>`, `PathTail`, `Query<T>`, `RouteInfo`), guards,
   the root shared-state scope, and owner-scoped commands.
