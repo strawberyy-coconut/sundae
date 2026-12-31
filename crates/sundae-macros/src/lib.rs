@@ -1,4 +1,5 @@
 mod ast;
+mod contract;
 mod expand;
 mod naming;
 mod runtime;
@@ -26,9 +27,43 @@ pub fn routes(input: TokenStream) -> TokenStream {
 
 fn expand_routes(input: TokenStream2) -> syn::Result<TokenStream2> {
     let parsed: ast::RoutesInput = syn::parse2(input)?;
-    let table = validate::validate(parsed)?;
     let facade = facade_path()?;
+    let table = validate::validate(parsed, &facade)?;
     Ok(expand::expand(&table, &facade))
+}
+
+/// Declare the lifecycle methods of a page type.
+///
+/// Annotate the inherent `impl Page` block containing `init`, `update`, `view`,
+/// and `subscriptions`. The macro emits the contract impls `routes!` needs.
+#[proc_macro_attribute]
+pub fn page(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand_contract(
+        contract::Kind::Page,
+        TokenStream2::from(attr),
+        TokenStream2::from(item),
+    )
+}
+
+/// Declare the lifecycle methods of a layout type.
+///
+/// Annotate the inherent `impl Layout` block containing `init`, `update`,
+/// `view`, and `subscriptions`; the type must also implement `LayoutOwner`.
+#[proc_macro_attribute]
+pub fn layout(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand_contract(
+        contract::Kind::Layout,
+        TokenStream2::from(attr),
+        TokenStream2::from(item),
+    )
+}
+
+fn expand_contract(kind: contract::Kind, attr: TokenStream2, item: TokenStream2) -> TokenStream {
+    let result = facade_path().and_then(|facade| contract::expand(kind, attr, item, &facade));
+    match result {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
 }
 
 fn facade_path() -> syn::Result<TokenStream2> {

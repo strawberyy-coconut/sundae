@@ -43,29 +43,43 @@ page does not change the layout source.
 
 ## Layout contract
 
-A layout module exposes a model, message type, lifecycle functions, and a view:
+A layout module exposes a model, message type, `LayoutOwner` read-only projection, and a
+`#[sundae::layout]` impl with its lifecycle methods and view:
 
 ```rust
 // src/layouts/user_tabs.rs
 pub struct Layout { /* state owned by this layout instance */ }
 pub enum Message { ToggleSidebar, SelectTab(Tab) }
 
-pub fn init(session: session::View<'_>) -> (Layout, Cmd<Message>) { /* ... */ }
+impl LayoutOwner for Layout {
+    type Message = Message;
+    type View<'a> = UserTabsView<'a>;
+    fn view(state: &Self) -> Self::View<'_> { /* ... */ }
+}
 
-pub fn update(
-    layout: &mut Layout,
-    message: Message,
-    session: session::View<'_>,
-) -> Cmd<Message> { /* ... */ }
+#[sundae::layout]
+impl Layout {
+    pub fn init(session: session::View<'_>) -> (Layout, Cmd<Message>) { /* ... */ }
 
-pub fn view<M>(
-    layout: &Layout,
-    route: RouteInfo<'_>,
-    outlet: View<M>,
-) -> View<M>
-where
-    M: From<Message> + Clone + 'static,
-{ /* ... */ }
+    pub fn update(
+        layout: &mut Layout,
+        message: Message,
+        session: session::View<'_>,
+    ) -> Cmd<Message> { /* ... */ }
+
+    pub fn view<M>(
+        layout: &Layout,
+        route: RouteInfo<'_>,
+        outlet: View<M>,
+    ) -> View<M>
+    where
+        M: From<Message> + Clone + 'static,
+    { /* ... */ }
+
+    pub fn subscriptions(layout: &Layout) -> Subscription<Message> {
+        Subscription::none()
+    }
+}
 ```
 
 Layouts return the owned `View<M>` alias by default. The generic `M` is the generated parent node
@@ -95,9 +109,9 @@ The names and exact extractor list are illustrative; the responsibilities are no
 - `view` renders chrome around the outlet and may read route information and read-only extractors to
   highlight navigation. It does not know the child page’s concrete type or read child state.
 
-The generated glue resolves every extractor statically from the active tree and monomorphizes the
-call. An extractor a node cannot supply is an unsatisfied bound or generated diagnostic at compile
-time, not a runtime lookup.
+The attribute-generated contract impls resolve every extractor statically from the active tree and
+monomorphize the call. An extractor a node cannot supply is an unsatisfied bound or generated
+diagnostic at compile time, not a runtime lookup.
 
 A layout may expose a read-only view type for descendants, such as the current section or a loaded
 record. Exposing every model field is discouraged; the projection is the layout’s contract.

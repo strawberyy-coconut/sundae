@@ -71,7 +71,7 @@ The CLI gives the better message when it is used. The `compile_error!` path is t
 
 ## Trait diagnostics
 
-Generated extractor requirements and lifecycle handler shapes use
+Generated extractor requirements and owner contract bounds use
 `#[diagnostic::on_unimplemented]` where stable Rust supports it. A missing implementation should say
 what the application asked for and what the framework expects:
 
@@ -86,24 +86,23 @@ explanation into a page of type noise is a regression.
 
 ## Macro spans
 
-- Errors in a page module are normal Rust errors at the real source location.
-- Errors in a route table point at the relevant token in that declaration. Missing sibling lifecycle
-  functions such as `init`, `update`, `view`, `subscriptions`, `Message`, or `State` point at the
-  module token in the route declaration (for example `home` in `"/" => home::Page` or `state`
-  in `root state { ... }`), not at the whole `routes!` invocation. Route syntax rejects removed
-  forms such as `scope`, `params { ... }`, `shared = ...;`, `domain ...;`, and semicolon
+- Errors in a page or layout module are normal Rust errors at the real source location.
+- The `#[sundae::page]` and `#[sundae::layout]` attribute macros validate their impl locally: missing
+  required methods, duplicate or unknown lifecycle methods, unsupported generics, and missing
+  return types are reported on the method or impl in the owner's module.
+- Extractor requirements are bounds on the generated contract impls. An owner that asks for an input
+  the active tree cannot supply fails at the route entry with the extractor bound named.
+- Errors in a route table point at the relevant token in that declaration. Route syntax rejects
+  removed forms such as `scope`, `params { ... }`, `shared = ...;`, `domain ...;`, and semicolon
   separators with an error at the offending token.
-- Errors the macro can attribute to a referenced page or layout item name that module even when the
-  generated wrapper is what ultimately fails.
-- Handler signature mismatches (`init`, `update`, `view`, `subscriptions`, guards, layout outlet
-  views) use `#[diagnostic::on_unimplemented]` notes stating the expected parameter and return shape;
-  a non-element `view` output reports that the type is not a valid view output and names the expected
-  facade `Element`/`View`. A layout missing `LayoutOwner` names the layout type, the missing trait,
-  and the shape of the implementation.
+- A missing owner contract (`Page` or `Layout`) names the owner type, the missing trait, and the
+  attribute that provides it. A layout missing `LayoutOwner` names the layout type and the missing
+  trait. A non-element `view` output reports that the type is not a valid view output and names the
+  expected facade `Element`/`View`.
 
-Generated code is not the primary diagnostic surface. Where possible the macro emits an explicit
-`compile_error!` with a primary span on user tokens instead of letting a type error surface inside
-the expansion.
+Generated code is not the primary diagnostic surface. Where possible the macros emit explicit
+errors or trait bounds with primary spans on user tokens instead of letting a type error surface
+inside the expansion.
 
 ## Build and bundle errors
 

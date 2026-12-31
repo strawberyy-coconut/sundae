@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
+use quote::quote;
 use sundae_routing::{InsertError, Pattern, Probe, Segment};
 use syn::spanned::Spanned;
 use syn::{Ident, LitStr, Path, Type};
@@ -27,8 +28,7 @@ pub(crate) struct RootInfo {
 pub(crate) struct RouteInfo {
     pub variant: Ident,
     pub page_ty: Path,
-    pub page_module: Path,
-    pub page_msg_ty: Path,
+    pub page_msg_ty: TokenStream,
     pub full_path: String,
     pub fields: Vec<RouteField>,
     pub layout_chain: Vec<LayoutKey>,
@@ -64,8 +64,7 @@ pub(crate) struct LayoutInfo {
     pub variant: Ident,
     pub node_msg: Ident,
     pub layout_ty: Path,
-    pub layout_module: Path,
-    pub layout_msg_ty: Path,
+    pub layout_msg_ty: TokenStream,
     pub owner_name: String,
     pub children: Vec<MsgChild>,
 }
@@ -77,7 +76,7 @@ pub(crate) struct MsgChild {
 
 pub(crate) enum ChildPayload {
     Page {
-        message_ty: Path,
+        message_ty: TokenStream,
         owner_name: String,
     },
     Layout {
@@ -121,7 +120,7 @@ struct Context {
     parent: Parent,
 }
 
-pub(crate) fn validate(input: RoutesInput) -> syn::Result<Table> {
+pub(crate) fn validate(input: RoutesInput, facade: &TokenStream) -> syn::Result<Table> {
     if input.items.is_empty() {
         return Err(syn::Error::new(
             Span::call_site(),
@@ -129,7 +128,7 @@ pub(crate) fn validate(input: RoutesInput) -> syn::Result<Table> {
         ));
     }
 
-    let mut builder = Builder::new();
+    let mut builder = Builder::new(facade.clone());
     let context = Context {
         prefix: Pattern::root(),
         captures: Vec::new(),
@@ -186,6 +185,7 @@ fn validate_root(decl: &crate::ast::RootDecl) -> syn::Result<RootInfo> {
 }
 
 struct Builder {
+    facade: TokenStream,
     probe: Probe,
     probe_sources: HashMap<String, String>,
     routes: Vec<RouteInfo>,
@@ -200,7 +200,7 @@ struct Builder {
 }
 
 impl Builder {
-    fn new() -> Self {
+    fn new(facade: TokenStream) -> Self {
         let mut seen_types = HashMap::new();
         let call_site = Span::call_site();
         seen_types.insert("Route".to_owned(), call_site);
@@ -209,6 +209,7 @@ impl Builder {
         seen_types.insert("Cmd".to_owned(), call_site);
         seen_types.insert("__sundae".to_owned(), call_site);
         Self {
+            facade,
             probe: Probe::new(),
             probe_sources: HashMap::new(),
             routes: Vec::new(),
@@ -312,6 +313,8 @@ impl Builder {
 
     fn visit_layout(&mut self, node: &RawNode, ty: &Path, context: Context) -> syn::Result<()> {
         let info = naming::type_path_info(ty, "layout")?;
+        let (module, alias) = naming::message_alias(ty, "layout")?;
+        let layout_msg_ty = quote!(#module::#alias);
         let type_key = naming::path_to_string(ty);
         if self.seen_layout_modules.contains_key(&type_key) {
             return Err(syn::Error::new(
@@ -334,8 +337,7 @@ impl Builder {
             variant: variant.clone(),
             node_msg: node_msg.clone(),
             layout_ty: ty.clone(),
-            layout_module: info.module,
-            layout_msg_ty: info.message_ty,
+            layout_msg_ty,
             owner_name: info.owner_name,
             children: Vec::new(),
         });
@@ -392,6 +394,8 @@ impl Builder {
         context: Context,
     ) -> syn::Result<()> {
         let info: TypePathInfo = naming::type_path_info(ty, "page")?;
+        let (module, alias) = naming::message_alias(ty, "page")?;
+        let page_msg_ty = quote!(#module::#alias);
         let type_key = naming::path_to_string(ty);
         if self.seen_page_modules.contains_key(&type_key) {
             return Err(syn::Error::new(
@@ -481,8 +485,7 @@ impl Builder {
         self.routes.push(RouteInfo {
             variant: variant.clone(),
             page_ty: ty.clone(),
-            page_module: info.module.clone(),
-            page_msg_ty: info.message_ty.clone(),
+            page_msg_ty: page_msg_ty.clone(),
             full_path: pattern_string,
             fields,
             layout_chain,
@@ -496,7 +499,7 @@ impl Builder {
             MsgChild {
                 variant,
                 payload: ChildPayload::Page {
-                    message_ty: info.message_ty,
+                    message_ty: page_msg_ty,
                     owner_name: info.owner_name,
                 },
             },

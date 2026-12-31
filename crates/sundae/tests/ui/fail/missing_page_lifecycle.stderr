@@ -1,29 +1,112 @@
-error[E0425]: cannot find type `Message` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:11:18
+error: #[sundae::page] impl is missing required method `init`
+  --> tests/ui/fail/missing_page_lifecycle.rs:10:10
    |
-11 |     "/" => home::Page,
-   |                  ^^^^ not found in `home`
+10 |     impl Page {}
+   |          ^^^^
 
-error[E0425]: cannot find value `view` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
+error[E0277]: the trait bound `home::Page: sundae::__private::PageView<'_, _>` is not satisfied
+  --> tests/ui/fail/missing_page_lifecycle.rs:14:12
    |
-11 |     "/" => home::Page,
-   |            ^^^^ not found in `home`
+14 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageView<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/missing_page_lifecycle.rs:7:5
+   |
+ 7 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_view`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_view<'a, P, C>(state: &'a P, ctx: &'a C) -> <P as PageView<'a, C>>::Output
+   | where
+   |     P: Page + PageView<'a, C>,
+   |               ^^^^^^^^^^^^^^^ required by this bound in `page_view`
 
-error[E0425]: cannot find value `init` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
+error[E0277]: the trait bound `home::Page: sundae::__private::PageView<'_, _>` is not satisfied
+  --> tests/ui/fail/missing_page_lifecycle.rs:13:1
    |
-11 |     "/" => home::Page,
-   |            ^^^^ not found in `home`
+13 | / sundae::routes! {
+14 | |     "/" => home::Page,
+15 | | }
+   | |_^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageView<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/missing_page_lifecycle.rs:7:5
+   |
+ 7 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+   = note: this error originates in the macro `sundae::routes` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0425]: cannot find value `update` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
+error[E0277]: the trait bound `home::Page: sundae::__private::PageInit<'_, _>` is not satisfied
+  --> tests/ui/fail/missing_page_lifecycle.rs:14:12
    |
-11 |     "/" => home::Page,
-   |            ^^^^ not found in `home`
+14 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageInit<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/missing_page_lifecycle.rs:7:5
+   |
+ 7 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_init`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_init<'a, P, C>(ctx: &'a C) -> (P, Cmd<P::Message, P::Upstream, P::Route>)
+   | where
+   |     P: Page + PageInit<'a, C>,
+   |               ^^^^^^^^^^^^^^^ required by this bound in `page_init`
 
-error[E0425]: cannot find value `subscriptions` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
+error[E0277]: `home::Page` is not a valid page because it does not implement `Page`
+  --> tests/ui/fail/missing_page_lifecycle.rs:13:1
    |
-11 |     "/" => home::Page,
-   |            ^^^^ not found in `home`
+13 | / sundae::routes! {
+14 | |     "/" => home::Page,
+15 | | }
+   | |_^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::Page` is not implemented for `home::Page`
+  --> tests/ui/fail/missing_page_lifecycle.rs:7:5
+   |
+ 7 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+   = note: annotate an inherent `impl home::Page` block with `#[sundae::page]` containing `init`, `update`, `view`, and `subscriptions`
+   = note: this error originates in the macro `sundae::routes` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `home::Page: sundae::__private::PageUpdate<'_, _>` is not satisfied
+  --> tests/ui/fail/missing_page_lifecycle.rs:14:12
+   |
+14 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageUpdate<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/missing_page_lifecycle.rs:7:5
+   |
+ 7 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_update`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_update<'a, P, C>(
+...
+   |     P: Page + PageUpdate<'a, C>,
+   |               ^^^^^^^^^^^^^^^^^ required by this bound in `page_update`
+
+error[E0277]: the trait bound `home::Page: sundae::__private::PageSubscriptions<'_, _>` is not satisfied
+  --> tests/ui/fail/missing_page_lifecycle.rs:14:12
+   |
+14 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageSubscriptions<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/missing_page_lifecycle.rs:7:5
+   |
+ 7 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_subscriptions`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_subscriptions<'a, P, C>(state: &'a P, ctx: &'a C) -> Subscription<P::Message>
+   | where
+   |     P: Page + PageSubscriptions<'a, C>,
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `page_subscriptions`

@@ -3,10 +3,6 @@ use syn::spanned::Spanned;
 use syn::{Ident, Path, PathArguments, PathSegment};
 
 pub(crate) struct TypePathInfo {
-    /// The module containing the state type and its lifecycle functions.
-    pub module: Path,
-    /// The `Message` type in that module.
-    pub message_ty: Path,
     /// Camel-cased unique base name used for route variants and wrappers.
     pub base_name: String,
     /// Human-readable type path used in owner diagnostics.
@@ -46,14 +42,13 @@ pub(crate) fn path_to_string(path: &Path) -> String {
 }
 
 pub(crate) fn type_path_info(path: &Path, kind: &str) -> syn::Result<TypePathInfo> {
-    let segments: Vec<&PathSegment> = path.segments.iter().collect();
-    if segments.len() < 2 {
+    if path.segments.is_empty() {
         return Err(syn::Error::new(
             path.span(),
-            format!("{kind} must be written as a module path plus type, such as `home::Page`"),
+            format!("{kind} must name a type, such as `home::Page`"),
         ));
     }
-    for segment in &segments {
+    for segment in &path.segments {
         if !matches!(segment.arguments, PathArguments::None) {
             return Err(syn::Error::new(
                 segment.span(),
@@ -62,26 +57,34 @@ pub(crate) fn type_path_info(path: &Path, kind: &str) -> syn::Result<TypePathInf
         }
     }
 
+    Ok(TypePathInfo {
+        base_name: camel_name(path)?,
+        owner_name: path_to_string(path),
+    })
+}
+
+/// The generated sibling alias naming an owner's message type.
+pub(crate) fn message_alias(ty: &syn::Path, kind: &str) -> syn::Result<(syn::Path, Ident)> {
+    let segments: Vec<&PathSegment> = ty.segments.iter().collect();
+    if segments.len() < 2 {
+        return Err(syn::Error::new(
+            ty.span(),
+            format!("{kind} must be written as a module path plus type, such as `home::Page`"),
+        ));
+    }
     let type_ident = segments.last().expect("length checked above").ident.clone();
-    let mut module = Path {
-        leading_colon: path.leading_colon,
+    let mut module = syn::Path {
+        leading_colon: ty.leading_colon,
         segments: syn::punctuated::Punctuated::new(),
     };
     for segment in &segments[..segments.len() - 1] {
         module.segments.push((*segment).clone());
     }
-
-    let mut message_ty = module.clone();
-    message_ty
-        .segments
-        .push(PathSegment::from(Ident::new("Message", type_ident.span())));
-
-    Ok(TypePathInfo {
-        module,
-        message_ty,
-        base_name: camel_name(path)?,
-        owner_name: path_to_string(path),
-    })
+    let alias = syn::Ident::new(
+        &format!("__SundaeMessageFor{type_ident}"),
+        type_ident.span(),
+    );
+    Ok((module, alias))
 }
 
 pub(crate) fn append_path(path: &Path, segment: &str) -> Path {

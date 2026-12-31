@@ -18,15 +18,21 @@ mod app {
     use super::UserId;
 
     macro_rules! page_impl {
-        ($page:ty, $cmd:ident) => {
-            pub fn view(_state: &$page) -> sundae::View<Message> {
-                sundae::widget::text("").into()
-            }
-            pub fn subscriptions(_state: &$page) -> sundae::Subscription<Message> {
-                sundae::Subscription::none()
-            }
-            pub fn update(_state: &mut $page, _message: Message) -> $cmd<Message> {
-                $cmd::none()
+        ($page:ident, $cmd:ident) => {
+            #[sundae::page]
+            impl $page {
+                pub fn init() -> ($page, $cmd<Message>) {
+                    ($page, $cmd::none())
+                }
+                pub fn view(_state: &$page) -> sundae::View<Message> {
+                    sundae::widget::text("").into()
+                }
+                pub fn subscriptions(_state: &$page) -> sundae::Subscription<Message> {
+                    sundae::Subscription::none()
+                }
+                pub fn update(_state: &mut $page, _message: Message) -> $cmd<Message> {
+                    $cmd::none()
+                }
             }
         };
     }
@@ -38,20 +44,23 @@ mod app {
                 type View<'a> = ();
                 fn view<'a>(_state: &'a Self) -> Self::View<'a> {}
             }
-            pub fn init() -> ($layout, $cmd<Message>) {
-                ($ctor, $cmd::none())
-            }
-            pub fn update(_state: &mut $layout, _message: Message) -> $cmd<Message> {
-                $cmd::none()
-            }
-            pub fn subscriptions(_state: &$layout) -> sundae::Subscription<Message> {
-                sundae::Subscription::none()
-            }
-            pub fn view<M: From<Message> + Clone + 'static>(
-                _state: &$layout,
-                outlet: sundae::View<M>,
-            ) -> sundae::View<M> {
-                outlet
+            #[sundae::layout]
+            impl $layout {
+                pub fn init() -> ($layout, $cmd<Message>) {
+                    ($ctor, $cmd::none())
+                }
+                pub fn update(_state: &mut $layout, _message: Message) -> $cmd<Message> {
+                    $cmd::none()
+                }
+                pub fn subscriptions(_state: &$layout) -> sundae::Subscription<Message> {
+                    sundae::Subscription::none()
+                }
+                pub fn view<M: From<Message> + Clone + 'static>(
+                    _state: &$layout,
+                    outlet: sundae::View<M>,
+                ) -> sundae::View<M> {
+                    outlet
+                }
             }
         };
     }
@@ -74,9 +83,6 @@ mod app {
             Clicked,
         }
         page_impl!(Page, Cmd);
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
     }
 
     pub mod users {
@@ -101,9 +107,6 @@ mod app {
                 View,
             }
             page_impl!(Index, Cmd);
-            pub fn init() -> (Index, Cmd<Message>) {
-                (Index, Cmd::none())
-            }
         }
 
         pub mod about {
@@ -114,9 +117,6 @@ mod app {
                 Open,
             }
             page_impl!(About, Cmd);
-            pub fn init() -> (About, Cmd<Message>) {
-                (About, Cmd::none())
-            }
         }
     }
 
@@ -137,9 +137,6 @@ mod app {
                 Select,
             }
             page_impl!(Overview, Cmd);
-            pub fn init() -> (Overview, Cmd<Message>) {
-                (Overview, Cmd::none())
-            }
         }
 
         pub mod posts {
@@ -150,9 +147,6 @@ mod app {
                 Publish,
             }
             page_impl!(Posts, Cmd);
-            pub fn init() -> (Posts, Cmd<Message>) {
-                (Posts, Cmd::none())
-            }
         }
 
         pub mod settings {
@@ -163,9 +157,6 @@ mod app {
                 Save,
             }
             page_impl!(Settings, Cmd);
-            pub fn init() -> (Settings, Cmd<Message>) {
-                (Settings, Cmd::none())
-            }
         }
     }
 
@@ -177,9 +168,6 @@ mod app {
             Pay,
         }
         page_impl!(Page, Cmd);
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
     }
 
     pub mod auth {
@@ -202,9 +190,6 @@ mod app {
                 Submit,
             }
             page_impl!(Login, Cmd);
-            pub fn init() -> (Login, Cmd<Message>) {
-                (Login, Cmd::none())
-            }
         }
 
         pub mod register {
@@ -215,9 +200,6 @@ mod app {
                 Register,
             }
             page_impl!(Register, Cmd);
-            pub fn init() -> (Register, Cmd<Message>) {
-                (Register, Cmd::none())
-            }
         }
     }
 
@@ -229,9 +211,6 @@ mod app {
             Refresh,
         }
         page_impl!(Page, Cmd);
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
     }
 
     pub fn require_self() -> sundae::Guard<super::Route> {
@@ -268,15 +247,21 @@ mod no_root {
     #![allow(dead_code)]
 
     macro_rules! page_impl {
-        ($page:ty, $cmd:ident) => {
-            pub fn view(_state: &$page) -> sundae::View<Message> {
-                sundae::widget::text("").into()
-            }
-            pub fn subscriptions(_state: &$page) -> sundae::Subscription<Message> {
-                sundae::Subscription::none()
-            }
-            pub fn update(_state: &mut $page, _message: Message) -> $cmd<Message> {
-                $cmd::none()
+        ($page:ident, $cmd:ident) => {
+            #[sundae::page]
+            impl $page {
+                pub fn init() -> ($page, $cmd<Message>) {
+                    ($page, $cmd::none())
+                }
+                pub fn view(_state: &$page) -> sundae::View<Message> {
+                    sundae::widget::text("").into()
+                }
+                pub fn subscriptions(_state: &$page) -> sundae::Subscription<Message> {
+                    sundae::Subscription::none()
+                }
+                pub fn update(_state: &mut $page, _message: Message) -> $cmd<Message> {
+                    $cmd::none()
+                }
             }
         };
     }
@@ -289,9 +274,6 @@ mod no_root {
             A,
         }
         page_impl!(Page, Cmd);
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
     }
 
     pub mod docs {
@@ -302,9 +284,6 @@ mod no_root {
             B,
         }
         page_impl!(Page, Cmd);
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
     }
 
     pub mod guide {
@@ -315,9 +294,6 @@ mod no_root {
             C,
         }
         page_impl!(Page, Cmd);
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
     }
 
     sundae::routes! {

@@ -149,57 +149,61 @@ mod app {
             SetBanner(String),
         }
 
-        pub fn init(session: super::session::View<'_>) -> (Shell, Cmd<Message>) {
-            let banner = if session.is_signed_in() {
-                "signed-in".to_owned()
-            } else {
-                "guest".to_owned()
-            };
-            (Shell { banner }, Cmd::none())
-        }
-
-        pub fn update(
-            state: &mut Shell,
-            message: Message,
-            session: super::session::View<'_>,
-        ) -> Cmd<Message> {
-            match message {
-                Message::SetBanner(banner) => {
-                    state.banner = if session.is_signed_in() {
-                        banner
-                    } else {
-                        format!("guest:{banner}")
-                    };
-                }
+        #[sundae::layout]
+        impl Shell {
+            pub fn init(session: super::session::View<'_>) -> (Shell, Cmd<Message>) {
+                let banner = if session.is_signed_in() {
+                    "signed-in".to_owned()
+                } else {
+                    "guest".to_owned()
+                };
+                (Shell { banner }, Cmd::none())
             }
-            Cmd::none()
-        }
 
-        pub fn view<'a, M>(
-            layout: &'a Shell,
-            session: super::session::View<'_>,
-            outlet: sundae::Element<'a, M>,
-        ) -> sundae::Element<'a, M>
-        where
-            M: From<Message> + Clone + 'a,
-        {
-            let status = format!("signed={}", session.is_signed_in());
-            let lead: sundae::Element<'a, M> = sundae::widget::text(layout.banner.as_str()).into();
-            let status: sundae::Element<'a, M> = sundae::widget::text(status).into();
-            let action: sundae::Element<'a, M> =
-                sundae::widget::button(sundae::widget::text("banner"))
-                    .on_press(M::from(Message::SetBanner("from-view".to_owned())))
-                    .into();
-            sundae::widget::column([lead, status, action, outlet])
-                .spacing(8)
-                .into()
-        }
-        pub fn subscriptions(
-            _layout: &Shell,
-            session: super::session::View<'_>,
-        ) -> sundae::Subscription<Message> {
-            let _ = session.is_signed_in();
-            sundae::Subscription::none()
+            pub fn update(
+                state: &mut Shell,
+                message: Message,
+                session: super::session::View<'_>,
+            ) -> Cmd<Message> {
+                match message {
+                    Message::SetBanner(banner) => {
+                        state.banner = if session.is_signed_in() {
+                            banner
+                        } else {
+                            format!("guest:{banner}")
+                        };
+                    }
+                }
+                Cmd::none()
+            }
+
+            pub fn view<'a, M>(
+                layout: &'a Shell,
+                session: super::session::View<'_>,
+                outlet: sundae::Element<'a, M>,
+            ) -> sundae::Element<'a, M>
+            where
+                M: From<Message> + Clone + 'a,
+            {
+                let status = format!("signed={}", session.is_signed_in());
+                let lead: sundae::Element<'a, M> =
+                    sundae::widget::text(layout.banner.as_str()).into();
+                let status: sundae::Element<'a, M> = sundae::widget::text(status).into();
+                let action: sundae::Element<'a, M> =
+                    sundae::widget::button(sundae::widget::text("banner"))
+                        .on_press(M::from(Message::SetBanner("from-view".to_owned())))
+                        .into();
+                sundae::widget::column([lead, status, action, outlet])
+                    .spacing(8)
+                    .into()
+            }
+            pub fn subscriptions(
+                _layout: &Shell,
+                session: super::session::View<'_>,
+            ) -> sundae::Subscription<Message> {
+                let _ = session.is_signed_in();
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -237,59 +241,62 @@ mod app {
             Refresh,
         }
 
-        pub fn init(
-            id: super::Path<super::UserId>,
-            shell: super::Scope<'_, super::shell::Shell>,
-        ) -> (Layout, Cmd<Message>) {
-            (
-                Layout {
-                    user_id: id.get().0,
-                    shell_banner_at_mount: shell.view().banner().to_owned(),
-                },
-                Cmd::none(),
-            )
-        }
+        #[sundae::layout]
+        impl Layout {
+            pub fn init(
+                id: super::Path<super::UserId>,
+                shell: super::Scope<'_, super::shell::Shell>,
+            ) -> (Layout, Cmd<Message>) {
+                (
+                    Layout {
+                        user_id: id.get().0,
+                        shell_banner_at_mount: shell.view().banner().to_owned(),
+                    },
+                    Cmd::none(),
+                )
+            }
 
-        pub fn update(
-            state: &mut Layout,
-            message: Message,
-            shell: super::Scope<'_, super::shell::Shell>,
-        ) -> Cmd<Message> {
-            let Message::Refresh = message;
-            state.shell_banner_at_mount = shell.view().banner().to_owned();
-            Cmd::none()
-        }
+            pub fn update(
+                state: &mut Layout,
+                message: Message,
+                shell: super::Scope<'_, super::shell::Shell>,
+            ) -> Cmd<Message> {
+                let Message::Refresh = message;
+                state.shell_banner_at_mount = shell.view().banner().to_owned();
+                Cmd::none()
+            }
 
-        pub fn view<M>(
-            layout: &Layout,
-            id: super::Path<super::UserId>,
-            shell: super::Scope<'_, super::shell::Shell>,
-            outlet: View<M>,
-        ) -> View<M>
-        where
-            M: From<Message> + Clone + 'static,
-        {
-            let heading = format!(
-                "users:{}:{}:{}",
-                layout.user_id,
-                id.get().0,
-                shell.view().banner()
-            );
-            let lead: View<M> = sundae::widget::text(heading).into();
-            let action: View<M> = sundae::widget::button(sundae::widget::text("refresh"))
-                .on_press(M::from(Message::Refresh))
-                .into();
-            sundae::widget::column([lead, action, outlet])
-                .spacing(8)
-                .into()
-        }
-        pub fn subscriptions(
-            _layout: &Layout,
-            id: super::Path<super::UserId>,
-            shell: super::Scope<'_, super::shell::Shell>,
-        ) -> sundae::Subscription<Message> {
-            let _ = (id.get().0, shell.view().banner().len());
-            sundae::Subscription::none()
+            pub fn view<M>(
+                layout: &Layout,
+                id: super::Path<super::UserId>,
+                shell: super::Scope<'_, super::shell::Shell>,
+                outlet: View<M>,
+            ) -> View<M>
+            where
+                M: From<Message> + Clone + 'static,
+            {
+                let heading = format!(
+                    "users:{}:{}:{}",
+                    layout.user_id,
+                    id.get().0,
+                    shell.view().banner()
+                );
+                let lead: View<M> = sundae::widget::text(heading).into();
+                let action: View<M> = sundae::widget::button(sundae::widget::text("refresh"))
+                    .on_press(M::from(Message::Refresh))
+                    .into();
+                sundae::widget::column([lead, action, outlet])
+                    .spacing(8)
+                    .into()
+            }
+            pub fn subscriptions(
+                _layout: &Layout,
+                id: super::Path<super::UserId>,
+                shell: super::Scope<'_, super::shell::Shell>,
+            ) -> sundae::Subscription<Message> {
+                let _ = (id.get().0, shell.view().banner().len());
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -312,60 +319,63 @@ mod app {
             OpenFiles,
         }
 
-        pub fn init(session: super::session::View<'_>) -> (Page, Cmd<Message>) {
-            let _ = session.is_signed_in();
-            (Page::default(), Cmd::none())
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init(session: super::session::View<'_>) -> (Page, Cmd<Message>) {
+                let _ = session.is_signed_in();
+                (Page::default(), Cmd::none())
+            }
 
-        pub fn update(
-            state: &mut Page,
-            message: Message,
-            session: super::session::View<'_>,
-        ) -> Cmd<Message> {
-            match message {
-                Message::Clicked => {
-                    state.clicks += if session.is_signed_in() { 2 } else { 1 };
-                    Cmd::none()
+            pub fn update(
+                state: &mut Page,
+                message: Message,
+                session: super::session::View<'_>,
+            ) -> Cmd<Message> {
+                match message {
+                    Message::Clicked => {
+                        state.clicks += if session.is_signed_in() { 2 } else { 1 };
+                        Cmd::none()
+                    }
+                    Message::OpenAdmin => Cmd::push(super::Route::AdminPage),
+                    Message::Back => Cmd::back(),
+                    Message::Forward => Cmd::forward(),
+                    Message::SignInAndOpenAdmin => Cmd::batch([
+                        Cmd::send(super::state::Message::Session(
+                            super::session::Message::SignIn(9),
+                        )),
+                        Cmd::push(super::Route::AdminPage),
+                    ]),
+                    Message::OpenPosts { id } => Cmd::push(super::Route::UserPostsPage { id }),
+                    Message::OpenFiles => Cmd::push(super::Route::FilesPage {
+                        rest: sneaky_tail(),
+                    }),
                 }
-                Message::OpenAdmin => Cmd::push(super::Route::AdminPage),
-                Message::Back => Cmd::back(),
-                Message::Forward => Cmd::forward(),
-                Message::SignInAndOpenAdmin => Cmd::batch([
-                    Cmd::send(super::state::Message::Session(
-                        super::session::Message::SignIn(9),
-                    )),
-                    Cmd::push(super::Route::AdminPage),
-                ]),
-                Message::OpenPosts { id } => Cmd::push(super::Route::UserPostsPage { id }),
-                Message::OpenFiles => Cmd::push(super::Route::FilesPage {
-                    rest: sneaky_tail(),
-                }),
+            }
+
+            pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
+                let label = format!(
+                    "home clicks={} signed={}",
+                    page.clicks,
+                    session.is_signed_in()
+                );
+                let lead: sundae::View<Message> = sundae::widget::text(label).into();
+                let action: sundae::View<Message> =
+                    sundae::widget::button(sundae::widget::text("click"))
+                        .on_press(Message::Clicked)
+                        .into();
+                sundae::widget::column([lead, action]).spacing(8).into()
+            }
+            pub fn subscriptions(
+                _page: &Page,
+                session: super::session::View<'_>,
+            ) -> sundae::Subscription<Message> {
+                let _ = session.is_signed_in();
+                sundae::Subscription::none()
             }
         }
 
         fn sneaky_tail() -> super::PathTail {
             super::PathTail::parse("docs/a.md").expect("valid tail")
-        }
-
-        pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
-            let label = format!(
-                "home clicks={} signed={}",
-                page.clicks,
-                session.is_signed_in()
-            );
-            let lead: sundae::View<Message> = sundae::widget::text(label).into();
-            let action: sundae::View<Message> =
-                sundae::widget::button(sundae::widget::text("click"))
-                    .on_press(Message::Clicked)
-                    .into();
-            sundae::widget::column([lead, action]).spacing(8).into()
-        }
-        pub fn subscriptions(
-            _page: &Page,
-            session: super::session::View<'_>,
-        ) -> sundae::Subscription<Message> {
-            let _ = session.is_signed_in();
-            sundae::Subscription::none()
         }
     }
 
@@ -380,29 +390,32 @@ mod app {
             SignOut,
         }
 
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init() -> (Page, Cmd<Message>) {
+                (Page, Cmd::none())
+            }
 
-        pub fn update(
-            state: &mut Page,
-            _message: Message,
-            _session: super::session::View<'_>,
-        ) -> Cmd<Message> {
-            let _ = state;
-            Cmd::none()
-        }
+            pub fn update(
+                state: &mut Page,
+                _message: Message,
+                _session: super::session::View<'_>,
+            ) -> Cmd<Message> {
+                let _ = state;
+                Cmd::none()
+            }
 
-        pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
-            let _ = page;
-            sundae::widget::text(format!("admin signed={}", session.is_signed_in())).into()
-        }
-        pub fn subscriptions(
-            _page: &Page,
-            session: super::session::View<'_>,
-        ) -> sundae::Subscription<Message> {
-            let _ = session.is_signed_in();
-            sundae::Subscription::none()
+            pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
+                let _ = page;
+                sundae::widget::text(format!("admin signed={}", session.is_signed_in())).into()
+            }
+            pub fn subscriptions(
+                _page: &Page,
+                session: super::session::View<'_>,
+            ) -> sundae::Subscription<Message> {
+                let _ = session.is_signed_in();
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -419,39 +432,42 @@ mod app {
             SignOut,
         }
 
-        pub fn init(session: super::session::View<'_>) -> (Page, Cmd<Message>) {
-            (
-                Page {
-                    signed_in_at_mount: session.is_signed_in(),
-                },
-                Cmd::none(),
-            )
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init(session: super::session::View<'_>) -> (Page, Cmd<Message>) {
+                (
+                    Page {
+                        signed_in_at_mount: session.is_signed_in(),
+                    },
+                    Cmd::none(),
+                )
+            }
 
-        pub fn update(
-            state: &mut Page,
-            message: Message,
-            _session: super::session::View<'_>,
-        ) -> Cmd<Message> {
-            let Message::SignOut = message;
-            state.signed_in_at_mount = false;
-            Cmd::none()
-        }
+            pub fn update(
+                state: &mut Page,
+                message: Message,
+                _session: super::session::View<'_>,
+            ) -> Cmd<Message> {
+                let Message::SignOut = message;
+                state.signed_in_at_mount = false;
+                Cmd::none()
+            }
 
-        pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
-            sundae::widget::text(format!(
-                "login mounted={} signed={}",
-                page.signed_in_at_mount,
-                session.is_signed_in()
-            ))
-            .into()
-        }
-        pub fn subscriptions(
-            _page: &Page,
-            session: super::session::View<'_>,
-        ) -> sundae::Subscription<Message> {
-            let _ = session.is_signed_in();
-            sundae::Subscription::none()
+            pub fn view(page: &Page, session: super::session::View<'_>) -> sundae::View<Message> {
+                sundae::widget::text(format!(
+                    "login mounted={} signed={}",
+                    page.signed_in_at_mount,
+                    session.is_signed_in()
+                ))
+                .into()
+            }
+            pub fn subscriptions(
+                _page: &Page,
+                session: super::session::View<'_>,
+            ) -> sundae::Subscription<Message> {
+                let _ = session.is_signed_in();
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -475,102 +491,106 @@ mod app {
             Forward,
         }
 
-        pub fn init(
-            id: Path<super::UserId>,
-            query: Query<super::SearchQuery>,
-            info: RouteInfo<'_>,
-            shell: Scope<'_, super::shell::Shell>,
-            users: Scope<'_, super::users::Layout>,
-            session: super::session::View<'_>,
-        ) -> (Page, Cmd<Message>) {
-            let query_tab = match query.as_ref() {
-                Ok(query) => query.tab.as_str(),
-                Err(_) => "invalid",
-            };
-            let label = format!(
-                "user={} query={} path={} fragment={} shell={} users={} signed={}",
-                id.get().0,
-                query_tab,
-                info.path,
-                info.fragment.unwrap_or("none"),
-                shell.view().banner(),
-                users.view().user_id(),
-                session.is_signed_in(),
-            );
-            (
-                Page {
-                    user_id: id.get().0,
-                    label,
-                    clicks: 0,
-                },
-                Cmd::none(),
-            )
-        }
-
-        pub fn update(
-            state: &mut Page,
-            message: Message,
-            shell: Scope<'_, super::shell::Shell>,
-        ) -> Cmd<Message> {
-            match message {
-                Message::Refresh => {
-                    state.clicks += 1;
-                }
-                Message::SetBanner(banner) => {
-                    return shell.send(super::shell::Message::SetBanner(banner));
-                }
-                Message::Increment => {
-                    state.clicks += 1;
-                    return Cmd::send(super::users::Message::Refresh);
-                }
-                Message::Back => return Cmd::back(),
-                Message::Forward => return Cmd::forward(),
+        #[sundae::page]
+        impl Page {
+            pub fn init(
+                id: Path<super::UserId>,
+                query: Query<super::SearchQuery>,
+                info: RouteInfo<'_>,
+                shell: Scope<'_, super::shell::Shell>,
+                users: Scope<'_, super::users::Layout>,
+                session: super::session::View<'_>,
+            ) -> (Page, Cmd<Message>) {
+                let query_tab = match query.as_ref() {
+                    Ok(query) => query.tab.as_str(),
+                    Err(_) => "invalid",
+                };
+                let label = format!(
+                    "user={} query={} path={} fragment={} shell={} users={} signed={}",
+                    id.get().0,
+                    query_tab,
+                    info.path,
+                    info.fragment.unwrap_or("none"),
+                    shell.view().banner(),
+                    users.view().user_id(),
+                    session.is_signed_in(),
+                );
+                (
+                    Page {
+                        user_id: id.get().0,
+                        label,
+                        clicks: 0,
+                    },
+                    Cmd::none(),
+                )
             }
-            Cmd::none()
-        }
 
-        pub fn view(
-            page: &Page,
-            id: Path<super::UserId>,
-            query: Query<super::SearchQuery>,
-            info: RouteInfo<'_>,
-            shell: Scope<'_, super::shell::Shell>,
-            users: Scope<'_, super::users::Layout>,
-            session: super::session::View<'_>,
-        ) -> sundae::View<Message> {
-            let query_tab = match query.as_ref() {
-                Ok(query) => query.tab.as_str(),
-                Err(_) => "invalid",
-            };
-            let label = format!(
-                "{} id={} q={} info={} shell={} users={} signed={}",
-                page.label,
-                id.get().0,
-                query_tab,
-                info.path,
-                shell.view().banner(),
-                users.view().user_id(),
-                session.is_signed_in()
-            );
-            let lead: sundae::View<Message> = sundae::widget::text(label).into();
-            let action: sundae::View<Message> =
-                sundae::widget::button(sundae::widget::text("refresh"))
-                    .on_press(Message::Refresh)
-                    .into();
-            sundae::widget::column([lead, action]).spacing(8).into()
-        }
-        pub fn subscriptions(
-            _page: &Page,
-            id: Path<super::UserId>,
-            query: Query<super::SearchQuery>,
-            shell: Scope<'_, super::shell::Shell>,
-        ) -> sundae::Subscription<Message> {
-            let _ = (
-                id.get().0,
-                query.as_ref().is_ok(),
-                shell.view().banner().len(),
-            );
-            sundae::Subscription::none()
+            pub fn update(
+                state: &mut Page,
+                message: Message,
+                shell: Scope<'_, super::shell::Shell>,
+                users: Scope<'_, super::users::Layout>,
+            ) -> Cmd<Message> {
+                match message {
+                    Message::Refresh => {
+                        state.clicks += 1;
+                    }
+                    Message::SetBanner(banner) => {
+                        return shell.send(super::shell::Message::SetBanner(banner));
+                    }
+                    Message::Increment => {
+                        state.clicks += 1;
+                        return users.send(super::users::Message::Refresh);
+                    }
+                    Message::Back => return Cmd::back(),
+                    Message::Forward => return Cmd::forward(),
+                }
+                Cmd::none()
+            }
+
+            pub fn view(
+                page: &Page,
+                id: Path<super::UserId>,
+                query: Query<super::SearchQuery>,
+                info: RouteInfo<'_>,
+                shell: Scope<'_, super::shell::Shell>,
+                users: Scope<'_, super::users::Layout>,
+                session: super::session::View<'_>,
+            ) -> sundae::View<Message> {
+                let query_tab = match query.as_ref() {
+                    Ok(query) => query.tab.as_str(),
+                    Err(_) => "invalid",
+                };
+                let label = format!(
+                    "{} id={} q={} info={} shell={} users={} signed={}",
+                    page.label,
+                    id.get().0,
+                    query_tab,
+                    info.path,
+                    shell.view().banner(),
+                    users.view().user_id(),
+                    session.is_signed_in()
+                );
+                let lead: sundae::View<Message> = sundae::widget::text(label).into();
+                let action: sundae::View<Message> =
+                    sundae::widget::button(sundae::widget::text("refresh"))
+                        .on_press(Message::Refresh)
+                        .into();
+                sundae::widget::column([lead, action]).spacing(8).into()
+            }
+            pub fn subscriptions(
+                _page: &Page,
+                id: Path<super::UserId>,
+                query: Query<super::SearchQuery>,
+                shell: Scope<'_, super::shell::Shell>,
+            ) -> sundae::Subscription<Message> {
+                let _ = (
+                    id.get().0,
+                    query.as_ref().is_ok(),
+                    shell.view().banner().len(),
+                );
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -586,33 +606,36 @@ mod app {
             Noop,
         }
 
-        pub fn init() -> (Page, Cmd<Message>) {
-            (
-                Page,
-                Cmd::batch([
-                    Cmd::send(super::state::Message::Session(
-                        super::session::Message::SignIn(42),
-                    )),
-                    Cmd::push(super::Route::UserPostsPage {
-                        id: super::UserId(42),
-                    }),
-                    Cmd::task(Task::done(Message::Noop)),
-                ]),
-            )
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init() -> (Page, Cmd<Message>) {
+                (
+                    Page,
+                    Cmd::batch([
+                        Cmd::send(super::state::Message::Session(
+                            super::session::Message::SignIn(42),
+                        )),
+                        Cmd::push(super::Route::UserPostsPage {
+                            id: super::UserId(42),
+                        }),
+                        Cmd::task(Task::done(Message::Noop)),
+                    ]),
+                )
+            }
 
-        pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
-            let _ = state;
-            Cmd::none()
-        }
+            pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
+                let _ = state;
+                Cmd::none()
+            }
 
-        pub fn view(page: &Page) -> View<Message> {
-            let _ = page;
-            sundae::widget::text("init").into()
-        }
+            pub fn view(page: &Page) -> View<Message> {
+                let _ = page;
+                sundae::widget::text("init").into()
+            }
 
-        pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
-            sundae::Subscription::none()
+            pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -627,21 +650,24 @@ mod app {
             Noop,
         }
 
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init() -> (Page, Cmd<Message>) {
+                (Page, Cmd::none())
+            }
 
-        pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
-            let _ = state;
-            Cmd::none()
-        }
+            pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
+                let _ = state;
+                Cmd::none()
+            }
 
-        pub fn view(page: &Page) -> sundae::View<Message> {
-            let _ = page;
-            sundae::widget::text("denied").into()
-        }
-        pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
-            sundae::Subscription::none()
+            pub fn view(page: &Page) -> sundae::View<Message> {
+                let _ = page;
+                sundae::widget::text("denied").into()
+            }
+            pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -656,21 +682,24 @@ mod app {
             Noop,
         }
 
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page, Cmd::none())
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init() -> (Page, Cmd<Message>) {
+                (Page, Cmd::none())
+            }
 
-        pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
-            let _ = state;
-            Cmd::none()
-        }
+            pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
+                let _ = state;
+                Cmd::none()
+            }
 
-        pub fn view(page: &Page) -> sundae::View<Message> {
-            let _ = page;
-            sundae::widget::text("loop").into()
-        }
-        pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
-            sundae::Subscription::none()
+            pub fn view(page: &Page) -> sundae::View<Message> {
+                let _ = page;
+                sundae::widget::text("loop").into()
+            }
+            pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -688,26 +717,29 @@ mod app {
             Noop,
         }
 
-        pub fn init(rest: PathTail) -> (Page, Cmd<Message>) {
-            (
-                Page {
-                    tail: rest.as_str().to_owned(),
-                },
-                Cmd::none(),
-            )
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init(rest: PathTail) -> (Page, Cmd<Message>) {
+                (
+                    Page {
+                        tail: rest.as_str().to_owned(),
+                    },
+                    Cmd::none(),
+                )
+            }
 
-        pub fn update(state: &mut Page, _message: Message, rest: PathTail) -> Cmd<Message> {
-            state.tail = rest.as_str().to_owned();
-            Cmd::none()
-        }
+            pub fn update(state: &mut Page, _message: Message, rest: PathTail) -> Cmd<Message> {
+                state.tail = rest.as_str().to_owned();
+                Cmd::none()
+            }
 
-        pub fn view(page: &Page, rest: PathTail) -> sundae::View<Message> {
-            sundae::widget::text(format!("{}:{}", page.tail, rest.as_str())).into()
-        }
-        pub fn subscriptions(_page: &Page, rest: PathTail) -> sundae::Subscription<Message> {
-            let _ = rest.as_str();
-            sundae::Subscription::none()
+            pub fn view(page: &Page, rest: PathTail) -> sundae::View<Message> {
+                sundae::widget::text(format!("{}:{}", page.tail, rest.as_str())).into()
+            }
+            pub fn subscriptions(_page: &Page, rest: PathTail) -> sundae::Subscription<Message> {
+                let _ = rest.as_str();
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -1067,21 +1099,24 @@ mod bare {
             Clicked,
         }
 
-        pub fn init() -> (Page, Cmd<Message>) {
-            (Page::default(), Cmd::none())
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init() -> (Page, Cmd<Message>) {
+                (Page::default(), Cmd::none())
+            }
 
-        pub fn update(state: &mut Page, message: Message) -> Cmd<Message> {
-            let Message::Clicked = message;
-            state.clicks += 1;
-            Cmd::none()
-        }
+            pub fn update(state: &mut Page, message: Message) -> Cmd<Message> {
+                let Message::Clicked = message;
+                state.clicks += 1;
+                Cmd::none()
+            }
 
-        pub fn view(page: &Page) -> sundae::View<Message> {
-            sundae::widget::text(format!("bare clicks={}", page.clicks)).into()
-        }
-        pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
-            sundae::Subscription::none()
+            pub fn view(page: &Page) -> sundae::View<Message> {
+                sundae::widget::text(format!("bare clicks={}", page.clicks)).into()
+            }
+            pub fn subscriptions(_page: &Page) -> sundae::Subscription<Message> {
+                sundae::Subscription::none()
+            }
         }
     }
 
@@ -1099,51 +1134,56 @@ mod bare {
             Noop,
         }
 
-        pub fn init(
-            params: Path<(String, u64)>,
-            info: RouteInfo<'_>,
-            shared: super::shared::View<'_>,
-        ) -> (Page, Cmd<Message>) {
-            let (team, member) = params.get();
-            (
-                Page {
-                    label: format!(
-                        "team={team} member={member} path={} title={}",
-                        info.path,
-                        shared.title()
-                    ),
-                },
-                Cmd::none(),
-            )
-        }
+        #[sundae::page]
+        impl Page {
+            pub fn init(
+                params: Path<(String, u64)>,
+                info: RouteInfo<'_>,
+                shared: super::shared::View<'_>,
+            ) -> (Page, Cmd<Message>) {
+                let (team, member) = params.get();
+                (
+                    Page {
+                        label: format!(
+                            "team={team} member={member} path={} title={}",
+                            info.path,
+                            shared.title()
+                        ),
+                    },
+                    Cmd::none(),
+                )
+            }
 
-        pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
-            let _ = state;
-            Cmd::none()
-        }
+            pub fn update(state: &mut Page, _message: Message) -> Cmd<Message> {
+                let _ = state;
+                Cmd::none()
+            }
 
-        pub fn view<'a>(
-            page: &'a Page,
-            params: Path<(String, u64)>,
-            info: RouteInfo<'a>,
-            shared: super::shared::View<'a>,
-        ) -> sundae::Element<'a, Message> {
-            let (team, member) = params.get();
-            let lead: sundae::Element<'a, Message> =
-                sundae::widget::text(format!("{} team={team} member={member}", page.label)).into();
-            let title: sundae::Element<'a, Message> = sundae::widget::text(shared.title()).into();
-            let path: sundae::Element<'a, Message> = sundae::widget::text(info.path).into();
-            sundae::widget::column([lead, title, path])
-                .spacing(8)
-                .into()
-        }
-        pub fn subscriptions(
-            _page: &Page,
-            params: Path<(String, u64)>,
-            shared: super::shared::View<'_>,
-        ) -> sundae::Subscription<Message> {
-            let _ = (params.get().0.len(), shared.title().len());
-            sundae::Subscription::none()
+            pub fn view<'a>(
+                page: &'a Page,
+                params: Path<(String, u64)>,
+                info: RouteInfo<'a>,
+                shared: super::shared::View<'a>,
+            ) -> sundae::Element<'a, Message> {
+                let (team, member) = params.get();
+                let lead: sundae::Element<'a, Message> =
+                    sundae::widget::text(format!("{} team={team} member={member}", page.label))
+                        .into();
+                let title: sundae::Element<'a, Message> =
+                    sundae::widget::text(shared.title()).into();
+                let path: sundae::Element<'a, Message> = sundae::widget::text(info.path).into();
+                sundae::widget::column([lead, title, path])
+                    .spacing(8)
+                    .into()
+            }
+            pub fn subscriptions(
+                _page: &Page,
+                params: Path<(String, u64)>,
+                shared: super::shared::View<'_>,
+            ) -> sundae::Subscription<Message> {
+                let _ = (params.get().0.len(), shared.title().len());
+                sundae::Subscription::none()
+            }
         }
     }
 

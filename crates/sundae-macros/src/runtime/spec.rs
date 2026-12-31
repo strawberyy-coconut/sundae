@@ -10,13 +10,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let shared_message_ty = &model.shared_message_ty;
     let layouts = model.layouts;
     let routes = model.routes;
-    let layout_init_fns = &model.layout_init_fns;
-    let layout_update_fns = &model.layout_update_fns;
-    let layout_subscription_fns = &model.layout_subscription_fns;
     let layout_owner_names = &model.layout_owner_names;
-    let page_init_fns = &model.page_init_fns;
-    let page_update_fns = &model.page_update_fns;
-    let page_subscription_fns = &model.page_subscription_fns;
     let page_owner_names = &model.page_owner_names;
     let owner_chain_literals = &model.owner_chain_literals;
     let upstream_variants = &model.upstream_variants;
@@ -44,20 +38,20 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         }
     });
 
-    let layout_init_arms = layouts.iter().enumerate().map(|(index, layout)| {
+    let layout_init_arms = layouts.iter().map(|layout| {
         let node_id = layout.node_id;
         let variant = &layout.variant;
-        let init_fn = &layout_init_fns[index];
+        let layout_ty = &layout.layout_ty;
         quote! {
             #node_id => {
-                let (__state, __cmd) = #facade::__private::call_init(#init_fn, __ctx);
-                (__AnyLayout::#variant(__state), __cmd.map_into())
+                let (__state, __cmd) = #facade::__private::layout_init::<#layout_ty, _>(__ctx);
+                (__AnyLayout::#variant(__state), __cmd.map_message(__LayoutMessage::#variant))
             }
         }
     });
-    let page_init_arms = routes.iter().enumerate().map(|(index, route)| {
+    let page_init_arms = routes.iter().map(|route| {
         let variant = &route.variant;
-        let init_fn = &page_init_fns[index];
+        let page_ty = &route.page_ty;
         let pattern = if route.fields.is_empty() {
             quote!(Route::#variant)
         } else {
@@ -65,8 +59,8 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         };
         quote! {
             #pattern => {
-                let (__state, __cmd) = #facade::__private::call_init(#init_fn, __ctx);
-                (__AnyPage::#variant(__state), __cmd.map_into())
+                let (__state, __cmd) = #facade::__private::page_init::<#page_ty, _>(__ctx);
+                (__AnyPage::#variant(__state), __cmd.map_message(__PageMessage::#variant))
             }
         }
     });
@@ -84,29 +78,29 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
 
     let page_update_arms = routes.iter().enumerate().map(|(index, route)| {
         let variant = &route.variant;
-        let update_fn = &page_update_fns[index];
+        let page_ty = &route.page_ty;
         let owner = &page_owner_names[index];
         quote! {
             __PageMessage::#variant(message) => {
                 let __AnyPage::#variant(__state) = state else {
                     return (#owner, ::core::option::Option::None);
                 };
-                let __cmd = #facade::__private::call_update(#update_fn, __state, message, __ctx);
-                (#owner, ::core::option::Option::Some(__cmd.map_into()))
+                let __cmd = #facade::__private::page_update::<#page_ty, _>(__state, message, __ctx);
+                (#owner, ::core::option::Option::Some(__cmd.map_message(__PageMessage::#variant)))
             }
         }
     });
     let layout_update_arms = layouts.iter().enumerate().map(|(index, layout)| {
         let variant = &layout.variant;
-        let update_fn = &layout_update_fns[index];
+        let layout_ty = &layout.layout_ty;
         let owner = &layout_owner_names[index];
         quote! {
             __LayoutMessage::#variant(message) => {
                 let __AnyLayout::#variant(__state) = state else {
                     return (#owner, ::core::option::Option::None);
                 };
-                let __cmd = #facade::__private::call_update(#update_fn, __state, message, __ctx);
-                (#owner, ::core::option::Option::Some(__cmd.map_into()))
+                let __cmd = #facade::__private::layout_update::<#layout_ty, _>(__state, message, __ctx);
+                (#owner, ::core::option::Option::Some(__cmd.map_message(__LayoutMessage::#variant)))
             }
         }
     });
@@ -151,23 +145,23 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         }
     };
 
-    let page_subscription_arms = routes.iter().enumerate().map(|(index, route)| {
+    let page_subscription_arms = routes.iter().map(|route| {
         let page_variant = &route.variant;
-        let subscriptions_fn = &page_subscription_fns[index];
+        let page_ty = &route.page_ty;
         quote! {
             __AnyPage::#page_variant(__state) => {
-                #facade::__private::call_subscriptions(#subscriptions_fn, __state, __ctx)
-                    .map(::core::convert::Into::into)
+                #facade::__private::page_subscriptions::<#page_ty, _>(__state, __ctx)
+                    .map(__PageMessage::#page_variant)
             }
         }
     });
-    let layout_subscription_arms = layouts.iter().enumerate().map(|(index, layout)| {
+    let layout_subscription_arms = layouts.iter().map(|layout| {
         let layout_variant = &layout.variant;
-        let subscriptions_fn = &layout_subscription_fns[index];
+        let layout_ty = &layout.layout_ty;
         quote! {
             __AnyLayout::#layout_variant(__state) => {
-                #facade::__private::call_subscriptions(#subscriptions_fn, __state, __ctx)
-                    .map(::core::convert::Into::into)
+                #facade::__private::layout_subscriptions::<#layout_ty, _>(__state, __ctx)
+                    .map(__LayoutMessage::#layout_variant)
             }
         }
     });

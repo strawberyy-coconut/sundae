@@ -290,6 +290,7 @@ fn expand_layout(layout: &LayoutInfo) -> TokenStream {
                 Self::Layout(__message)
             }
         }
+
     }
 }
 

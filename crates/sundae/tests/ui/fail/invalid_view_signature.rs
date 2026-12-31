@@ -11,6 +11,8 @@ pub mod home {
     pub enum Message {
         Noop,
     }
+    #[sundae::page]
+    impl Page {
     pub fn init() -> (Page, Cmd<Message>) {
         (Page, Cmd::none())
     }
@@ -20,6 +22,7 @@ pub mod home {
     pub fn view(_state: &Page) {}
     pub fn subscriptions(_state: &Page) -> sundae::Subscription<Message> {
         sundae::Subscription::none()
+    }
     }
 }
 

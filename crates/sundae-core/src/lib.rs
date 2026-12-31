@@ -19,6 +19,7 @@ mod app;
 mod capture;
 mod chain;
 mod cmd;
+mod contract;
 mod extract;
 mod guards;
 mod handlers;
@@ -36,13 +37,21 @@ pub use app::{
 pub use capture::parse_capture;
 pub use chain::{RouteChain, TransitionPlan, plan_transition};
 pub use cmd::{
-    Cmd, CommandParts, ConflictPolicy, Nav, NavAccumulator, NavConflict, UpstreamTarget,
+    Cmd, CommandParts, ConflictPolicy, Nav, NavAccumulator, NavConflict, UpstreamFromLayout,
+    UpstreamTarget,
+};
+#[doc(hidden)]
+pub use contract::{
+    CommandEnv, Layout, LayoutInit, LayoutSubscriptions, LayoutUpdate, LayoutView, Page, PageInit,
+    PageSubscriptions, PageUpdate, PageView, layout_init, layout_subscriptions, layout_update,
+    layout_view, page_init, page_subscriptions, page_update, page_view,
 };
 pub use extract::{
     Extractor, FromRef, HasCaptures, HasLayout, HasPathTail, HasQuery, HasRouteInfo, HasShared,
     LayoutOwner, Path, Query, QueryError, RouteInfo, Scope,
 };
 pub use guards::{Guard, GuardResolution, MAX_GUARD_REDIRECTS, RedirectLoop, resolve_guards};
+#[doc(hidden)]
 pub use handlers::{
     GuardHandler, InitHandler, OutletViewHandler, SubscriptionHandler, UpdateHandler, ViewHandler,
     call_guard, call_init, call_outlet_view, call_subscriptions, call_update, call_view,

@@ -4,10 +4,10 @@ A page is a leaf route and the smallest route-owned state scope. It owns state u
 renders an element, and returns effects as commands. A page does not declare its URL and is not
 discovered from its file location; the route table mounts it.
 
-## Module contract
+## Owner contract
 
-A page module contains ordinary Rust items whose lifecycle functions take their own state where
-applicable plus read-only extractor parameters:
+A page module defines its state, a `Message` enum, and an inherent impl annotated `#[sundae::page]`
+containing `init`, `update`, `view`, and `subscriptions`:
 
 ```rust
 // src/pages/user/posts.rs
@@ -22,33 +22,28 @@ pub enum Message {
     Saved(Result<(), SaveError>),
 }
 
-pub fn init(session: session::View<'_>) -> (Page, Cmd<Message>) {
-    let _ = session;
-    (Page { draft: String::new(), saved: false }, Cmd::none())
-}
-
-pub fn update(
-    page: &mut Page,
-    message: Message,
-    session: session::View<'_>,
-) -> Cmd<Message> {
-    match message {
-        Message::DraftChanged(value) => {
-            page.draft = value;
-            page.saved = false;
-            Cmd::none()
-        }
-        Message::Save => Cmd::task(save(page.draft.clone())).map(Message::Saved),
-        Message::Saved(result) => {
-            page.saved = result.is_ok();
-            Cmd::none()
-        }
+#[sundae::page]
+impl Page {
+    pub fn init(session: session::View<'_>) -> (Page, Cmd<Message>) {
+        let _ = session;
+        (Page { draft: String::new(), saved: false }, Cmd::none())
     }
-}
 
-pub fn view(page: &Page, session: session::View<'_>) -> View<Message> {
-    let _ = session;
-    /* ... */
+    pub fn update(
+        page: &mut Page,
+        message: Message,
+        session: session::View<'_>,
+    ) -> Cmd<Message> {
+        /* ... */
+    }
+
+    pub fn view(page: &Page, session: session::View<'_>) -> View<Message> {
+        /* ... */
+    }
+
+    pub fn subscriptions(page: &Page) -> Subscription<Message> {
+        Subscription::none()
+    }
 }
 ```
 
@@ -57,8 +52,7 @@ ordinary page code needs no lifetime annotations. A view that deliberately borro
 shared data for one render can still return `Element<'a, Message>` with an explicit lifetime; that
 is the opt-in zero-copy form.
 
-The names and exact extractor list are illustrative; the responsibilities are not. A page function
-declares only the read-only inputs it needs:
+Each method declares only the read-only inputs it needs as extractor parameters:
 
 - app shared state through lifetime-aware projections from `Shared`, such as
   `session::View<'_>`, or a `FromRef`-style extractor from the root state;
@@ -67,23 +61,21 @@ declares only the read-only inputs it needs:
   and `RouteInfo` for route metadata;
 - typed query data through `Query<T>`, which returns a `Result` owned by page logic.
 
-The generated glue constructs those extractors statically from the matched route and active layout
-instances. The page never names a generated context type and does not implement a context trait. A
-page or guard that asks for an input the active tree cannot supply fails through an extractor bound
-at compile time.
+The attribute macro reads the method signatures and generates the contract impls `routes!` calls:
+the `Page` associated types and per-method helper impls with the extractor bounds each method needs.
+The route table names only the type (`overview::Page`) and checks the contract through a trait
+bound. The page never names a generated context type and does not implement a context trait. A
+page or guard that asks for an input the active tree cannot supply fails through an extractor
+bound at compile time.
 
-Extraction is synchronous and read-only. The page never receives mutable access to shared or layout
-state, a `History` implementation, or a mutable handle to another owner. It requests effects through commands: messages to an
-ancestor owner, typed navigation, or tasks built from the owner's messages and futures
-(`Cmd::task(Task::future(...))`). No extractor hands out an owned state handle that could be stored
-across calls.
+Extraction is synchronous and read-only. The page never receives mutable access to shared or
+layout state, a `History` implementation, or a mutable handle to another owner. It requests effects
+through commands: messages to an ancestor owner, typed navigation, or tasks built from the owner's
+messages and futures (`Cmd::task(Task::future(...))`). No extractor hands out an owned state handle
+that could be stored across calls.
 
-Exact dispatch for borrowed extractors (higher-ranked lifetimes and generated function adapters) is
-an implementation prototype tracked in [Open questions](open-questions.md). The ownership rule is
-settled: shared and layout views are borrowed for one call, never cloned into persistent page state.
-
-There is no `#[page("/path")]` attribute on this module. Path, nesting, layout, and guards belong to
-the route table so the topology can be read in one place and checked as a whole.
+There is no `#[page("/path")]` attribute on the page type. Path, nesting, layout, and guards belong
+to the route table so the topology can be read in one place and checked as a whole.
 
 ## Identity and lifetime
 

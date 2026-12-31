@@ -48,8 +48,8 @@ A page or layout declares only the read-only inputs it uses as extractor paramet
 - the current typed route parameters and route information through `Path<T>`, `PathTail`,
   `RouteInfo`, and `Query<T>`.
 
-The generated adapter resolves each extractor statically from the active tree. It borrows views for
-the duration of one call and never hands out an owned state handle. A layout has the same extractor
+The attribute-generated contract impls resolve each extractor statically from the active tree. They
+borrow views for the duration of one call and never hand out an owned state handle. A layout has the same extractor
 access for its ancestors; its own state is its `&mut Layout` parameter. A layout does not receive the
 child’s state.
 

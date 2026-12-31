@@ -25,14 +25,21 @@ routes! {
   `Message`, `update(&mut State, Message) -> Cmd<Message>`, and `subscriptions(&State)`.
   The generated runtime constructs `State` with `Default` unless the host supplies it through
   `App::new(state)`. Omitting the root block yields an implicit unit root with no messages.
-- Page modules expose `Page`, `Message`, `init`, `update`, `view`, and `subscriptions`.
-- Layout modules expose `Layout`, `Message`, `init`, `update`, `view`, and `subscriptions`, and
-  implement `LayoutOwner` for their read-only descendant view and message type.
+- Page types implement the `Page` contract through `#[sundae::page]` on an inherent impl with
+  `init`, `update`, `view`, and `subscriptions`.
+- Layout types implement `LayoutOwner` for their read-only descendant view and message type and
+  the `Layout` contract through `#[sundae::layout]` on an inherent impl with the same methods.
 - Root-state composition is ordinary Rust. Smaller reducer modules inside the root state
   module are not framework declarations and use the generated `Cmd<M>` alias directly.
 
-The module contract is intentional and checked at compile time. The `routes!` macro resolves
-lifecycle functions as sibling items of the page/layout/root module named in the table (`overview::Page` implies `overview::init`, `overview::update`, `overview::view`, etc.) so each owner can declare its own extractor parameters. Missing items are normal Rust errors whose spans point at the module referenced in the route declaration, wrong handler signatures use `#[diagnostic::on_unimplemented]` notes describing the expected shape, wrong view outputs report the non-element type in route terms, and a layout without `LayoutOwner` names the missing trait and the layout type. The UI compile-fail suite covers these cases.
+The owner contract is intentional and checked at compile time. The attribute macro reads each
+method's extractor parameter list and generates direct extractor calls and contract impls beside
+the inherent impl, so each owner keeps plain Rust method signatures with no generated context type
+and no tuple-arity inference. `routes!` resolves only the page or layout type path and calls the
+contract helpers; missing methods are reported by the attribute macro at the impl, wrong return
+types surface against the contract method, wrong view outputs report the non-element type in route
+terms, and a layout without `LayoutOwner` names the missing trait and the layout type. The UI
+compile-fail suite covers these cases.
 
 `Cmd<M, U, R>` carries tasks (`M`), upstream messages (`U`), and navigation (`R`) as explicit
 effect type parameters. Generated route tables export `pub type Cmd<M> = sundae::Cmd<M, Upstream, Route>;`

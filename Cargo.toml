@@ -36,7 +36,7 @@ sundae-driver = { path = "crates/sundae-driver" }
 sundae-vanilla-driver = { path = "crates/sundae-drivers/vanilla" }
 sundae-web-driver = { path = "crates/sundae-drivers/web" }
 sundae-routing = { path = "crates/sundae-routing" }
-syn = { version = "2", features = ["full", "extra-traits"] }
+syn = { version = "2", features = ["full", "extra-traits", "visit-mut"] }
 toml = "0.8"
 trybuild = "1"
 js-sys = "0.3"

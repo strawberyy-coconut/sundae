@@ -22,9 +22,9 @@ pub use sundae_core::{
     MAX_INIT_NAVIGATION_HOPS, MemoryHistory, Nav, NavAccumulator, NavConflict, NodeId, NodeKind,
     Path, Query, QueryError, RedirectLoop, RouteChain, RouteInfo, RouteNode, RouteTree, RuntimeApp,
     Scope, Subscription, Task, TransitionOutcome, TransitionPlan, TreeError, TurnEffects,
-    UpstreamTarget, drain_upstream, plan_transition, resolve_guards, run_turn,
+    UpstreamFromLayout, UpstreamTarget, drain_upstream, plan_transition, resolve_guards, run_turn,
 };
-pub use sundae_macros::routes;
+pub use sundae_macros::{layout, page, routes};
 pub use sundae_routing::{
     InsertError, MatchError, Param, PathError, PathTail, PathTailError, Pattern, Probe, RawMatch,
     ReverseError, Router, Segment, Target, normalize_path, split_target,
@@ -82,11 +82,13 @@ impl<'view, Message> ViewOutput<Message> for Element<'view, Message> {
 #[doc(hidden)]
 pub mod __private {
     pub use sundae_core::{
-        AppContext, AppHandle, AppMessageOf, AppRoute, AppSpec, Capture, CommandParts,
-        GuardHandler, InitHandler, InstanceKey, LayoutLookup, NodeId, OutletViewHandler,
-        RootDispatch, RouteChain, RouteTable, RoutedMessage, Runtime, SubscriptionHandler,
-        UpdateHandler, UpstreamParts, ViewHandler, call_guard, call_init, call_outlet_view,
-        call_subscriptions, call_update, call_view, parse_capture,
+        AppContext, AppHandle, AppMessageOf, AppRoute, AppSpec, Capture, CommandEnv, CommandParts,
+        Extractor, GuardHandler, InstanceKey, Layout, LayoutInit, LayoutLookup, LayoutOwner,
+        LayoutSubscriptions, LayoutUpdate, LayoutView, NodeId, Page, PageInit, PageSubscriptions,
+        PageUpdate, PageView, RootDispatch, RouteChain, RouteTable, RoutedMessage, Runtime,
+        UpstreamFromLayout, UpstreamParts, call_guard, layout_init, layout_subscriptions,
+        layout_update, layout_view, page_init, page_subscriptions, page_update, page_view,
+        parse_capture,
     };
     pub use sundae_routing::{MatchError, PathTail, Pattern, Router};
 }

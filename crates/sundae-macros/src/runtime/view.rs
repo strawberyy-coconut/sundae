@@ -2,7 +2,6 @@ use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::Ident;
 
-use crate::naming;
 use crate::validate::{ChildPayload, LayoutInfo, MsgChild, RouteInfo};
 
 pub(super) fn route_pattern_with_fields(route: &RouteInfo) -> TokenStream {
@@ -84,7 +83,7 @@ pub(super) fn build_view_chain(
     layouts: &[LayoutInfo],
     facade: &TokenStream,
 ) -> TokenStream {
-    let page_view_fn = naming::append_path(&route.page_module, "view");
+    let page_ty = &route.page_ty;
     let page_message_ty = &route.page_msg_ty;
     let page_span = route
         .page_ty
@@ -95,7 +94,7 @@ pub(super) fn build_view_chain(
     let page_element_decl = quote_spanned! {page_span=>
         let __page_element: #facade::Element<'_, #page_message_ty> =
             #facade::ViewOutput::into_view_output(
-                #facade::__private::call_view(#page_view_fn, __page_state, app),
+                #facade::__private::page_view::<#page_ty, _>(__page_state, app),
             );
     };
     let route_variant = &route.variant;
@@ -126,7 +125,7 @@ pub(super) fn build_view_chain(
             expr = quote!(#expr.map(#node_msg::#child_variant));
         }
         let layout_state = &layout.variant;
-        let layout_view_fn = naming::append_path(&layout.layout_module, "view");
+        let layout_ty = &layout.layout_ty;
         let layout_span = layout
             .layout_ty
             .segments
@@ -135,8 +134,7 @@ pub(super) fn build_view_chain(
             .unwrap_or_else(Span::call_site);
         let layout_call = quote_spanned! {layout_span=>
             #facade::ViewOutput::into_view_output(
-                #facade::__private::call_outlet_view(
-                    #layout_view_fn,
+                #facade::__private::layout_view::<#layout_ty, _, _>(
                     __layout_state,
                     __outlet,
                     app,

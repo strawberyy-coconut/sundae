@@ -12,8 +12,8 @@ use iced_futures::MaybeSend;
 use serde::de::DeserializeOwned;
 use sundae_routing::{PathTail, split_target};
 
-use crate::Cmd;
 use crate::capture::decode_captures;
+use crate::{Cmd, UpstreamFromLayout};
 
 /// A read-only input extracted from an application context for one call.
 ///
@@ -262,13 +262,12 @@ impl<'a, L: LayoutOwner> Scope<'a, L> {
     /// Build a command sending a typed message to this layout.
     ///
     /// The destination owner is encoded in the command's upstream enum, so
-    /// this only compiles when `U` has a conversion from the layout's message
-    /// type.
+    /// this only compiles when the app's upstream type addresses this layout.
     pub fn send<M: 'static, U, R>(&self, message: L::Message) -> Cmd<M, U, R>
     where
-        U: From<L::Message>,
+        U: UpstreamFromLayout<L>,
     {
-        Cmd::send(message)
+        Cmd::none().with_upstream(U::from_layout(message))
     }
 }
 

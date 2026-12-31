@@ -42,61 +42,64 @@ pub enum Message {
 }
 
 /// Mount the shell.
-pub fn init() -> (Shell, Cmd<Message>) {
-    (
-        Shell {
-            title: "Field Notes".to_owned(),
-        },
-        Cmd::none(),
-    )
-}
-
-pub fn update(_state: &mut Shell, message: Message) -> Cmd<Message> {
-    match message {
-        Message::Overview => Cmd::push(Route::OverviewPage),
-        Message::Library => Cmd::push(Route::LibraryPage),
-        Message::About => Cmd::push(Route::AboutPage),
+#[sundae::layout]
+impl Shell {
+    pub fn init() -> (Shell, Cmd<Message>) {
+        (
+            Shell {
+                title: "Field Notes".to_owned(),
+            },
+            Cmd::none(),
+        )
     }
-}
 
-pub fn subscriptions(_layout: &Shell) -> Subscription<Message> {
-    Subscription::none()
-}
+    pub fn update(_state: &mut Shell, message: Message) -> Cmd<Message> {
+        match message {
+            Message::Overview => Cmd::push(Route::OverviewPage),
+            Message::Library => Cmd::push(Route::LibraryPage),
+            Message::About => Cmd::push(Route::AboutPage),
+        }
+    }
 
-pub fn view<M>(layout: &Shell, notebook: state::View<'_>, outlet: View<M>) -> View<M>
-where
-    M: From<Message> + Clone + 'static,
-{
-    let header: View<M> = text(layout.title.clone()).size(28).into();
+    pub fn subscriptions(_layout: &Shell) -> Subscription<Message> {
+        Subscription::none()
+    }
 
-    let nav_overview: View<M> = button(text("Overview"))
-        .on_press(M::from(Message::Overview))
+    pub fn view<M>(layout: &Shell, notebook: state::View<'_>, outlet: View<M>) -> View<M>
+    where
+        M: From<Message> + Clone + 'static,
+    {
+        let header: View<M> = text(layout.title.clone()).size(28).into();
+
+        let nav_overview: View<M> = button(text("Overview"))
+            .on_press(M::from(Message::Overview))
+            .into();
+        let nav_library: View<M> = button(text("Notes"))
+            .on_press(M::from(Message::Library))
+            .into();
+        let nav_about: View<M> = button(text("About"))
+            .on_press(M::from(Message::About))
+            .into();
+        let navigation: View<M> = row([nav_overview, nav_library, nav_about])
+            .spacing(8)
+            .into();
+
+        let status: View<M> = text(format!(
+            "{} notes · {} pinned",
+            notebook.total(),
+            notebook.pinned()
+        ))
         .into();
-    let nav_library: View<M> = button(text("Notes"))
-        .on_press(M::from(Message::Library))
-        .into();
-    let nav_about: View<M> = button(text("About"))
-        .on_press(M::from(Message::About))
-        .into();
-    let navigation: View<M> = row([nav_overview, nav_library, nav_about])
-        .spacing(8)
-        .into();
 
-    let status: View<M> = text(format!(
-        "{} notes · {} pinned",
-        notebook.total(),
-        notebook.pinned()
-    ))
-    .into();
+        let body: View<M> = container(outlet).padding(16).into();
 
-    let body: View<M> = container(outlet).padding(16).into();
-
-    let content: View<M> = column([header, navigation, status, body])
-        .spacing(12)
-        .padding(16)
-        .into();
-    container(content)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+        let content: View<M> = column([header, navigation, status, body])
+            .spacing(12)
+            .padding(16)
+            .into();
+        container(content)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
 }

@@ -5,6 +5,9 @@ pub struct Shared;
 
 pub mod home {
     pub struct Page;
+
+    #[sundae::page]
+    impl Page {}
 }
 
 sundae::routes! {

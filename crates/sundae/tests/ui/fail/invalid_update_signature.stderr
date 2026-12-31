@@ -1,18 +1,120 @@
-error[E0277]: `for<'a> fn(&'a mut home::Page, Message) {home::update}` is not a valid `update` function for a page or layout
-  --> tests/ui/fail/invalid_update_signature.rs:27:12
+error: `update` must declare a return type
+  --> tests/ui/fail/invalid_update_signature.rs:19:9
    |
-26 | / sundae::routes! {
-27 | |     "/" => home::Page,
-   | |            ^^^^ unsatisfied trait bound
-28 | | }
-   | |_- required by a bound introduced by this call
+19 |     pub fn update(_state: &mut Page, _message: Message) {}
+   |         ^^
+
+warning: unused import: `super::Cmd`
+ --> tests/ui/fail/invalid_update_signature.rs:8:9
+  |
+8 |     use super::Cmd;
+  |         ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0277]: the trait bound `home::Page: sundae::__private::PageView<'_, _>` is not satisfied
+  --> tests/ui/fail/invalid_update_signature.rs:30:12
    |
-   = help: the trait `sundae::__private::UpdateHandler<'_, _, _, _, _>` is not implemented for fn item `for<'a> fn(&'a mut home::Page, Message) {home::update}`
-   = note: `update` takes `(&mut State, Message, <extractors...>)` and returns `Cmd<Message>`; return `Cmd::none()` when there are no effects
-note: required by a bound in `sundae::__private::call_update`
-  --> $WORKSPACE/crates/sundae-core/src/handlers.rs
+30 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
    |
-   | pub fn call_update<'a, C, F, Args, U, R>(
+help: the trait `sundae::__private::PageView<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/invalid_update_signature.rs:9:5
+   |
+ 9 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_view`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_view<'a, P, C>(state: &'a P, ctx: &'a C) -> <P as PageView<'a, C>>::Output
+   | where
+   |     P: Page + PageView<'a, C>,
+   |               ^^^^^^^^^^^^^^^ required by this bound in `page_view`
+
+error[E0277]: the trait bound `home::Page: sundae::__private::PageView<'_, _>` is not satisfied
+  --> tests/ui/fail/invalid_update_signature.rs:29:1
+   |
+29 | / sundae::routes! {
+30 | |     "/" => home::Page,
+31 | | }
+   | |_^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageView<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/invalid_update_signature.rs:9:5
+   |
+ 9 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+   = note: this error originates in the macro `sundae::routes` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `home::Page: sundae::__private::PageInit<'_, _>` is not satisfied
+  --> tests/ui/fail/invalid_update_signature.rs:30:12
+   |
+30 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageInit<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/invalid_update_signature.rs:9:5
+   |
+ 9 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_init`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_init<'a, P, C>(ctx: &'a C) -> (P, Cmd<P::Message, P::Upstream, P::Route>)
+   | where
+   |     P: Page + PageInit<'a, C>,
+   |               ^^^^^^^^^^^^^^^ required by this bound in `page_init`
+
+error[E0277]: `home::Page` is not a valid page because it does not implement `Page`
+  --> tests/ui/fail/invalid_update_signature.rs:29:1
+   |
+29 | / sundae::routes! {
+30 | |     "/" => home::Page,
+31 | | }
+   | |_^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::Page` is not implemented for `home::Page`
+  --> tests/ui/fail/invalid_update_signature.rs:9:5
+   |
+ 9 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+   = note: annotate an inherent `impl home::Page` block with `#[sundae::page]` containing `init`, `update`, `view`, and `subscriptions`
+   = note: this error originates in the macro `sundae::routes` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `home::Page: sundae::__private::PageUpdate<'_, _>` is not satisfied
+  --> tests/ui/fail/invalid_update_signature.rs:30:12
+   |
+30 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageUpdate<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/invalid_update_signature.rs:9:5
+   |
+ 9 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_update`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_update<'a, P, C>(
 ...
-   |     F: UpdateHandler<'a, C, Args, U, R>,
-   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `call_update`
+   |     P: Page + PageUpdate<'a, C>,
+   |               ^^^^^^^^^^^^^^^^^ required by this bound in `page_update`
+
+error[E0277]: the trait bound `home::Page: sundae::__private::PageSubscriptions<'_, _>` is not satisfied
+  --> tests/ui/fail/invalid_update_signature.rs:30:12
+   |
+30 |     "/" => home::Page,
+   |            ^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `sundae::__private::PageSubscriptions<'_, _>` is not implemented for `home::Page`
+  --> tests/ui/fail/invalid_update_signature.rs:9:5
+   |
+ 9 |     pub struct Page;
+   |     ^^^^^^^^^^^^^^^
+note: required by a bound in `sundae::__private::page_subscriptions`
+  --> $WORKSPACE/crates/sundae-core/src/contract.rs
+   |
+   | pub fn page_subscriptions<'a, P, C>(state: &'a P, ctx: &'a C) -> Subscription<P::Message>
+   | where
+   |     P: Page + PageSubscriptions<'a, C>,
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `page_subscriptions`

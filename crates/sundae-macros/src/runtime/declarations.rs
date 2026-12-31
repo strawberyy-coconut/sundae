@@ -22,10 +22,12 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
 
     let from_layout_impls = layouts.iter().map(|layout| {
         let variant = &layout.variant;
-        let msg_ty = &layout.layout_msg_ty;
+        let layout_ty = &layout.layout_ty;
         quote! {
-            impl ::core::convert::From<#msg_ty> for AppUpstream {
-                fn from(__message: #msg_ty) -> Self {
+            impl #facade::UpstreamFromLayout<#layout_ty> for AppUpstream {
+                fn from_layout(
+                    __message: <#layout_ty as #facade::LayoutOwner>::Message,
+                ) -> Self {
                     Self::#variant(__message)
                 }
             }
@@ -40,33 +42,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             }
         }
     });
-
-    let from_page_wrapper_impls =
-        page_variants
-            .iter()
-            .zip(page_msg_tys.iter())
-            .map(|(variant, msg_ty)| {
-                quote! {
-                    impl ::core::convert::From<#msg_ty> for __PageMessage {
-                        fn from(__message: #msg_ty) -> Self {
-                            Self::#variant(__message)
-                        }
-                    }
-                }
-            });
-    let from_layout_wrapper_impls =
-        layout_variants
-            .iter()
-            .zip(layout_msg_tys.iter())
-            .map(|(variant, msg_ty)| {
-                quote! {
-                    impl ::core::convert::From<#msg_ty> for __LayoutMessage {
-                        fn from(__message: #msg_ty) -> Self {
-                            Self::#variant(__message)
-                        }
-                    }
-                }
-            });
 
     let upstream_name_arms = layouts
         .iter()
@@ -227,9 +202,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         pub enum __LayoutMessage {
             #(#layout_variants(#layout_msg_tys)),*
         }
-
-        #(#from_page_wrapper_impls)*
-        #(#from_layout_wrapper_impls)*
 
         /// The app-level message: UI wrapper messages plus addressed task results.
         pub type AppMessage = #facade::__private::RoutedMessage<

@@ -3,6 +3,8 @@ use std::fmt;
 use iced_futures::MaybeSend;
 use iced_runtime::Task;
 
+use crate::LayoutOwner;
+
 /// An upstream message addressed to an owner above its emitter.
 ///
 /// Generated upstream enums implement this trait. Upstream messages only
@@ -12,6 +14,27 @@ use iced_runtime::Task;
 pub trait UpstreamTarget {
     /// Human-readable owner name for diagnostics.
     fn target_name(&self) -> &'static str;
+}
+
+/// Convert a layout's own message into an app upstream message addressed to
+/// that layout.
+///
+/// Generated upstream enums implement this per mounted layout. It is separate
+/// from `From` so the layout message type can be named through the layout
+/// contract without colliding with the reflexive `From<T> for T` impl.
+pub trait UpstreamFromLayout<L: LayoutOwner>: Sized {
+    /// Wrap a message for layout `L` as an upstream message.
+    fn from_layout(message: L::Message) -> Self;
+}
+
+impl<L, U> UpstreamFromLayout<L> for U
+where
+    L: LayoutOwner,
+    U: From<L::Message>,
+{
+    fn from_layout(message: L::Message) -> Self {
+        Self::from(message)
+    }
 }
 
 /// A navigation intent carried by a command.

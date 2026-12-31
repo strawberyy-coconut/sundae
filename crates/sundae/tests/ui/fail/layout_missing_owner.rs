@@ -11,6 +11,8 @@ pub mod shell {
     pub enum Message {
         Noop,
     }
+    #[sundae::layout]
+    impl Shell {
     pub fn init() -> (Shell, Cmd<Message>) {
         (Shell, Cmd::none())
     }
@@ -26,6 +28,7 @@ pub mod shell {
     pub fn subscriptions(_state: &Shell) -> sundae::Subscription<Message> {
         sundae::Subscription::none()
     }
+    }
 }
 
 pub mod home {
@@ -36,6 +39,8 @@ pub mod home {
     pub enum Message {
         Noop,
     }
+    #[sundae::page]
+    impl Page {
     pub fn init() -> (Page, Cmd<Message>) {
         (Page, Cmd::none())
     }
@@ -47,6 +52,7 @@ pub mod home {
     }
     pub fn subscriptions(_state: &Page) -> sundae::Subscription<Message> {
         sundae::Subscription::none()
+    }
     }
 }
 

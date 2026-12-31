@@ -18,19 +18,13 @@ pub(super) struct RuntimeModel<'a> {
 
     pub layout_variants: Vec<&'a Ident>,
     pub layout_tys: Vec<&'a syn::Path>,
-    pub layout_msg_tys: Vec<&'a syn::Path>,
-    pub layout_update_fns: Vec<syn::Path>,
-    pub layout_init_fns: Vec<syn::Path>,
-    pub layout_subscription_fns: Vec<syn::Path>,
+    pub layout_msg_tys: Vec<&'a TokenStream>,
     pub layout_owner_names: Vec<&'a str>,
     pub layout_accessors: Vec<Ident>,
 
     pub page_variants: Vec<&'a Ident>,
     pub page_tys: Vec<&'a syn::Path>,
-    pub page_msg_tys: Vec<&'a syn::Path>,
-    pub page_update_fns: Vec<syn::Path>,
-    pub page_init_fns: Vec<syn::Path>,
-    pub page_subscription_fns: Vec<syn::Path>,
+    pub page_msg_tys: Vec<&'a TokenStream>,
     pub page_owner_names: Vec<String>,
     pub page_accessors: Vec<Ident>,
 
@@ -67,20 +61,8 @@ impl<'a> RuntimeModel<'a> {
 
         let layout_variants: Vec<&Ident> = layouts.iter().map(|layout| &layout.variant).collect();
         let layout_tys: Vec<&syn::Path> = layouts.iter().map(|layout| &layout.layout_ty).collect();
-        let layout_msg_tys: Vec<&syn::Path> =
+        let layout_msg_tys: Vec<&TokenStream> =
             layouts.iter().map(|layout| &layout.layout_msg_ty).collect();
-        let layout_update_fns: Vec<syn::Path> = layouts
-            .iter()
-            .map(|layout| naming::append_path(&layout.layout_module, "update"))
-            .collect();
-        let layout_init_fns: Vec<syn::Path> = layouts
-            .iter()
-            .map(|layout| naming::append_path(&layout.layout_module, "init"))
-            .collect();
-        let layout_subscription_fns: Vec<syn::Path> = layouts
-            .iter()
-            .map(|layout| naming::append_path(&layout.layout_module, "subscriptions"))
-            .collect();
         let layout_owner_names: Vec<&str> = layouts
             .iter()
             .map(|layout| layout.owner_name.as_str())
@@ -92,19 +74,8 @@ impl<'a> RuntimeModel<'a> {
 
         let page_variants: Vec<&Ident> = routes.iter().map(|route| &route.variant).collect();
         let page_tys: Vec<&syn::Path> = routes.iter().map(|route| &route.page_ty).collect();
-        let page_msg_tys: Vec<&syn::Path> = routes.iter().map(|route| &route.page_msg_ty).collect();
-        let page_update_fns: Vec<syn::Path> = routes
-            .iter()
-            .map(|route| naming::append_path(&route.page_module, "update"))
-            .collect();
-        let page_init_fns: Vec<syn::Path> = routes
-            .iter()
-            .map(|route| naming::append_path(&route.page_module, "init"))
-            .collect();
-        let page_subscription_fns: Vec<syn::Path> = routes
-            .iter()
-            .map(|route| naming::append_path(&route.page_module, "subscriptions"))
-            .collect();
+        let page_msg_tys: Vec<&TokenStream> =
+            routes.iter().map(|route| &route.page_msg_ty).collect();
         let page_owner_names: Vec<String> = routes
             .iter()
             .map(|route| naming::path_to_string(&route.page_ty))
@@ -151,17 +122,11 @@ impl<'a> RuntimeModel<'a> {
             layout_variants,
             layout_tys,
             layout_msg_tys,
-            layout_update_fns,
-            layout_init_fns,
-            layout_subscription_fns,
             layout_owner_names,
             layout_accessors,
             page_variants,
             page_tys,
             page_msg_tys,
-            page_update_fns,
-            page_init_fns,
-            page_subscription_fns,
             page_owner_names,
             page_accessors,
             owner_chain_literals,
