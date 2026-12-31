@@ -115,7 +115,7 @@ kinds exist:
 
 - **Application-owned host** — an ordinary iced `main` that implements `Driver` (or uses a supplied
   one), creates the generated app through `HostedApp`, and drives `update_with_effects`, history
-  flushing/events, subscriptions, and `view`. `examples/library` is the reference.
+  flushing/events, subscriptions, and `view`. `examples/field-notes/iced` is the reference.
 - **Target host** — the downstream `sundae-vanilla-target` and `sundae-web-target` provide
   `run_app::<App>(...)` over the same `HostedApp` and `Driver` seams, plus platform drivers
   (`NativeDriver`, `WebDriver`). The generated app does not know which host is driving it.

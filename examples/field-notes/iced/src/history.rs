@@ -1,8 +1,8 @@
-//! A hand-written history driver for the plain iced host.
+//! A hand-written history driver for the custom iced host.
 //!
 //! The `sundae` library owns the [`Driver`] trait and an in-memory driver for
 //! tests; a real host supplies its own platform history. This one is an
-//! in-process stack so the example needs no extra tooling.
+//! in-process stack so the launcher needs no delivery crate.
 
 use std::collections::VecDeque;
 

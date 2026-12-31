@@ -1,10 +1,9 @@
 [package]
-name = "sundae-library-example"
+name = "field-notes-iced"
 version = "0.1.0"
 edition = "2024"
 
-[workspace]
-
 [dependencies]
+field-notes-app = { path = "../app" }
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "thread-pool", "x11", "wayland"] }
-sundae = { path = "../../crates/sundae" }
+sundae = { path = "../../../crates/sundae" }

@@ -16,7 +16,8 @@ The library is implemented and tested:
   shared domains, and owner-scoped commands.
 - `Driver`/`HistoryAction`/`HistoryEvent`/`MemoryDriver`, `HostedApp`, `RuntimeApp`, and iced
   `Task`/`Subscription` plumbing.
-- `examples/library`: a plain iced host depending only on `sundae` and `iced`.
+- `examples/field-notes/iced`: a custom iced host depending on `field-notes-app`, `sundae`, and
+  `iced`, with no delivery crate in its tree.
 
 The downstream metaframework is implemented and tested:
 
@@ -28,8 +29,8 @@ The downstream metaframework is implemented and tested:
   wasm-bindgen staging with raw-wasm fallback, and atomic static bundle assembly.
 - `sundae-cli`: `TargetRegistry`/`execute`/`run_and_print` library plus thin `sundae` binary with
   `bundle`, `targets`, help, and version.
-- `examples/field-notes` split into `app`, `native`, and `web`, with the shared app crate depending
-  only on `sundae`.
+- `examples/field-notes` split into `app`, `iced`, `native`, and `web`, with the shared app crate
+  depending only on `sundae`.
 
 Removed and not planned to return inside the library: `sundae-kit`, platform capability traits and
 providers, the `sundae-build` hook engine, `sundae.toml` and target config tables, asset macros and
@@ -84,8 +85,8 @@ Take these only after real applications show the need; each needs a written deci
 
 - `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all
   --check`, and `./scripts/check-deps.sh`.
-- Library example builds with no target or CLI crate in its dependency tree; Field Notes app crate
-  depends only on `sundae`.
+- Field Notes app crate depends only on `sundae`; its custom iced launcher builds with no target or
+  CLI crate in its dependency tree.
 - Native headless route check, vanilla bundle, web bundle, and browser smoke when Chromium is
   available.
 - `trybuild` tests for generated trait and macro diagnostics.

@@ -44,10 +44,9 @@ Rules enforced by [`scripts/check-deps.sh`](scripts/check-deps.sh):
 
 ## Example
 
-- [`examples/library`](examples/library) — plain iced host using only the `sundae` library, with a
-  hand-written history `Driver`.
-- [`examples/field-notes`](examples/field-notes) — one shared app crate consumed by thin native and
-  web host binaries.
+- [`examples/field-notes`](examples/field-notes) — one shared app crate consumed unchanged by three
+  launchers: `native` (`sundae-vanilla-target`), `web` (`sundae-web-target`), and `iced` (a custom
+  iced host with a hand-written history driver and no delivery crate).
 
 ## Development
 
@@ -57,8 +56,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ./scripts/check-deps.sh
 
-# Library example (plain iced host; no target or CLI crates)
-cargo run --manifest-path examples/library/Cargo.toml
+# Custom iced launcher (Field Notes; no target or CLI crates)
+cargo run --manifest-path examples/field-notes/iced/Cargo.toml
 
 # Native app (Field Notes)
 cargo run --manifest-path examples/field-notes/native/Cargo.toml

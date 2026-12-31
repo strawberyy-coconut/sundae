@@ -553,6 +553,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "field-notes-iced"
+version = "0.1.0"
+dependencies = [
+ "field-notes-app",
+ "iced",
+ "sundae",
+]
+
+[[package]]
 name = "field-notes-native"
 version = "0.1.0"
 dependencies = [

@@ -14,8 +14,9 @@ target.
 | `app/src/routes/domains/notebook.rs` | Shared domain state, updates, and `View` extractor |
 | `app/src/routes/layouts/shell.rs` | Persistent layout with navigation buttons |
 | `app/src/routes/pages/` | overview (`/`), library (`/notes`), reader (`/notes/{id}`), about (`/about`) |
-| `native/` | Native host binary (`field-notes-native`): `sundae-vanilla-target::run_app` with `WindowConfig` |
-| `web/` | Web host binary (`field-notes-web`): `sundae-web-target::run_app` on the wasm canvas |
+| `native/` | Native launcher (`field-notes-native`): `sundae-vanilla-target::run_app` with `WindowConfig` |
+| `web/` | Web launcher (`field-notes-web`): `sundae-web-target::run_app` on the wasm canvas |
+| `iced/` | Custom iced launcher (`field-notes-iced`): owns the iced app loop and a hand-written history driver, with no delivery crate |
 
 Inside `app/src/routes/`:
 
@@ -29,15 +30,21 @@ Inside `app/src/routes/`:
 - Static files are the application's responsibility; this example has none, and
   the bundles copy no `assets/` directory.
 
-The same `field-notes-app` crate is consumed unchanged by both hosts: the
-target crates live downstream of the `sundae` library, and each host's
-`src/main.rs` only names the generated `App`.
+The same `field-notes-app` crate is consumed unchanged by all three launchers.
+They differ only in how the app is launched: `native` and `web` use the
+downstream target crates, while `iced` is a custom driver that owns the iced
+loop and history itself. The target crates live downstream of the `sundae`
+library; each launcher's `src/main.rs` only names the generated `App` (plus the
+host loop for `iced`).
 
 ## Run
 
 From the repository root:
 
 ```sh
+# Custom iced launcher (no delivery crate; hand-written host and history)
+cargo run --manifest-path examples/field-notes/iced/Cargo.toml
+
 # Native desktop window
 cargo run --manifest-path examples/field-notes/native/Cargo.toml
 

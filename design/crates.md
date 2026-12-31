@@ -60,8 +60,8 @@ The arrows are one-way (D69):
   use the same rules and matchit version.
 
 [`scripts/check-deps.sh`](../scripts/check-deps.sh) enforces the transitive rules with `cargo tree`
-and the direct-dependency rule at depth 1, and checks that the library example and the Field Notes
-app crate stay free of delivery crates.
+and the direct-dependency rule at depth 1, and checks that the Field Notes app crate and its custom
+iced launcher stay free of delivery crates.
 
 ## Responsibilities
 

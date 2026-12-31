@@ -126,8 +126,9 @@ if grep -nE 'asset!|AssetStrategy|AssetSource|HasAssets|\bAsset\b|sundae::image'
     fail=1
 fi
 
-# Examples prove the downstream boundary: the library example uses only
-# `sundae` and iced, and the Field Notes app crate uses only `sundae`.
+# Examples prove the downstream boundary: the Field Notes app crate uses only
+# `sundae`, and its custom iced launcher uses `sundae`, iced, and the app crate
+# with no delivery crate.
 check_example_forbidden() {
     local manifest="$1"
     shift
@@ -145,8 +146,8 @@ check_example_forbidden() {
     done
 }
 
-EXAMPLE_PACKAGE="" check_example_forbidden examples/library/Cargo.toml sundae-target sundae-vanilla-target sundae-web-target sundae-cli
 EXAMPLE_PACKAGE="field-notes-app" check_example_forbidden examples/field-notes/Cargo.toml sundae-target sundae-vanilla-target sundae-web-target sundae-cli
+EXAMPLE_PACKAGE="field-notes-iced" check_example_forbidden examples/field-notes/Cargo.toml sundae-target sundae-vanilla-target sundae-web-target sundae-cli
 
 if [[ "$fail" -ne 0 ]]; then
     exit 1

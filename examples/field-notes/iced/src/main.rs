@@ -1,13 +1,13 @@
-//! A plain iced host for a Sundae route tree.
+//! A custom iced host for Field Notes.
 //!
-//! The only Sundae crates in this example's dependency tree are `sundae` and its
-//! own library internals. The host loop, history driver, and window belong to
-//! the application: this is what using Sundae as a library for iced looks like
-//! without the downstream metaframework.
+//! This launcher uses no delivery crate: it owns the iced application loop and
+//! a hand-written history driver, showing the `sundae` library in a plain iced
+//! main. The `native` and `web` launchers in this workspace use the downstream
+//! targets instead.
 
 mod history;
-mod routes;
 
+use field_notes_app::routes;
 use history::SessionHistory;
 use iced::{Element, Subscription, Task};
 use sundae::{Driver, HostedApp, RuntimeApp};
@@ -19,7 +19,7 @@ struct State {
 
 fn main() -> iced::Result {
     iced::application(boot, update, view)
-        .title("Reading List")
+        .title("Field Notes")
         .subscription(subscription)
         .run()
 }
