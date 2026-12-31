@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 /// Intrinsic pixel dimensions parsed from an image header at compile time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -9,56 +10,47 @@ pub struct Dimensions {
     pub height: u32,
 }
 
-/// How a target delivers an asset.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum AssetStrategy {
-    /// Embed the bytes in the artifact.
-    Embed,
-    /// Copy the file under a content-addressed name and serve it from a base URL.
-    HashedUrl {
-        /// Public base URL or path prefix for emitted asset files.
-        base: String,
-    },
-    /// Inline the asset into a generated text artifact.
-    Inline,
-}
-
-/// A logical asset descriptor emitted by `asset!`.
+/// A logical asset declaration emitted by `asset!`.
 ///
-/// Application code names the asset once; targets decide whether to embed the
-/// bytes or serve them from a hashed URL. The descriptor carries the logical
-/// source path, media type, content hash, optional intrinsic dimensions, and
-/// the compiled bytes so every strategy agrees on the same identity.
+/// The descriptor carries no compiled bytes: the asset stays a file on disk.
+/// Native targets resolve it relative to the working directory; web targets
+/// resolve it to a URL under the serving root. The target host installs the
+/// concrete [`AssetStrategy`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Asset {
     source: &'static str,
+    origin: &'static str,
     media_type: &'static str,
     hash: &'static str,
     dimensions: Option<Dimensions>,
-    bytes: &'static [u8],
 }
 
 impl Asset {
     /// Construct an asset descriptor. Called by generated `asset!` code.
     pub const fn new(
         source: &'static str,
+        origin: &'static str,
         media_type: &'static str,
         hash: &'static str,
         dimensions: Option<Dimensions>,
-        bytes: &'static [u8],
     ) -> Self {
         Self {
             source,
+            origin,
             media_type,
             hash,
             dimensions,
-            bytes,
         }
     }
 
     /// The normalized root-relative logical path, such as `/assets/logo.png`.
     pub const fn source(&self) -> &'static str {
         self.source
+    }
+
+    /// The absolute source path captured at compile time.
+    pub const fn origin(&self) -> &'static str {
+        self.origin
     }
 
     /// The media type derived from the asset file.
@@ -74,11 +66,6 @@ impl Asset {
     /// Intrinsic image dimensions when the header could be parsed.
     pub const fn dimensions(&self) -> Option<Dimensions> {
         self.dimensions
-    }
-
-    /// The compiled asset bytes.
-    pub const fn bytes(&self) -> &'static [u8] {
-        self.bytes
     }
 
     /// The file name stem before the extension.
@@ -106,10 +93,43 @@ impl fmt::Debug for Asset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Asset")
             .field("source", &self.source)
+            .field("origin", &self.origin)
             .field("media_type", &self.media_type)
             .field("hash", &self.hash)
             .field("dimensions", &self.dimensions)
-            .field("bytes_len", &self.bytes.len())
             .finish()
     }
+}
+
+/// How a host resolves an [`Asset`] for the current target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssetSource {
+    /// A file path (native targets): relative to the working directory, or a
+    /// bundled file inside an output folder.
+    Path(PathBuf),
+    /// A URL (web targets): relative to the serving root.
+    Url(String),
+}
+
+/// Resolves logical assets into the delivery form used by the target host.
+pub trait AssetStrategy: 'static {
+    /// Resolve `asset` into its target-appropriate source.
+    fn resolve(&self, asset: &Asset) -> AssetSource;
+}
+
+/// Default strategy: look for the logical source path relative to the current
+/// working directory (for example `assets/logo.png`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Cwd;
+
+impl AssetStrategy for Cwd {
+    fn resolve(&self, asset: &Asset) -> AssetSource {
+        AssetSource::Path(PathBuf::from(asset.source().trim_start_matches('/')))
+    }
+}
+
+/// A context that exposes the host-installed asset strategy.
+pub trait HasAssets {
+    /// Borrow the active asset strategy.
+    fn asset_strategy(&self) -> &dyn AssetStrategy;
 }

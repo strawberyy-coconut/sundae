@@ -29,6 +29,7 @@ persistent layouts, and application-wide state.
 | [Native target](delivery/native.md) | Embedded desktop delivery |
 | [Web target](delivery/web.md) | wasm delivery, canvas rendering, and the dev server |
 | [Decisions](decisions.md) | Settled calls and where their rationale lives |
+| [Hot reload](hot-reload.md) | Future target-independent hot-reload principle (not CLI or target-contract logic) |
 | [Open questions](open-questions.md) | Unresolved choices and prototype risks, grouped by area |
 | [Policy](policy.md) | iced pinning, Rust support, license, and contribution policy |
 | [Roadmap](roadmap.md) | Suggested implementation order |

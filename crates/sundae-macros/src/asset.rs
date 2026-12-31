@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
@@ -14,33 +14,13 @@ pub(crate) fn expand_asset(input: TokenStream, facade: &TokenStream) -> syn::Res
             "CARGO_MANIFEST_DIR is not set; asset! must be expanded by Cargo",
         )
     })?;
-    let manifest_dir = Path::new(&manifest_dir);
-    let manifest_path = std::env::var_os("SUNDAE_ASSET_MANIFEST")
-        .map(PathBuf::from)
-        .or_else(|| {
-            let default = manifest_dir
-                .join("target")
-                .join("sundae-build")
-                .join("assets-manifest.json");
-            default.exists().then_some(default)
-        });
-    expand_asset_at_with_manifest(&literal, facade, manifest_dir, manifest_path.as_deref())
+    expand_asset_at(&literal, facade, Path::new(&manifest_dir))
 }
 
-#[cfg(test)]
 fn expand_asset_at(
     literal: &LitStr,
     facade: &TokenStream,
     manifest_dir: &Path,
-) -> syn::Result<TokenStream> {
-    expand_asset_at_with_manifest(literal, facade, manifest_dir, None)
-}
-
-fn expand_asset_at_with_manifest(
-    literal: &LitStr,
-    facade: &TokenStream,
-    manifest_dir: &Path,
-    manifest_path: Option<&Path>,
 ) -> syn::Result<TokenStream> {
     let span = literal.span();
     let logical = literal.value();
@@ -63,50 +43,13 @@ fn expand_asset_at_with_manifest(
     let media_type = media_type_for(&logical);
     let dimensions = parse_dimensions(&bytes, media_type);
     let digest = Sha256::digest(&bytes);
-    let mut computed_hash = String::with_capacity(digest.len() * 2);
+    let mut hash = String::with_capacity(digest.len() * 2);
     for byte in digest {
-        computed_hash.push_str(&format!("{byte:02x}"));
+        hash.push_str(&format!("{byte:02x}"));
     }
 
-    let (hash, media_type) = match manifest_path {
-        Some(manifest_path) => {
-            let entry = read_manifest_entry(manifest_path, &logical, span)?;
-            if entry.hash != computed_hash {
-                return Err(syn::Error::new(
-                    span,
-                    format!(
-                        "asset `{logical}` changed after the release asset manifest `{}` was generated (manifest hash {}, file hash {computed_hash}); rerun the build",
-                        manifest_path.display(),
-                        entry.hash
-                    ),
-                ));
-            }
-            if entry.media_type != media_type {
-                return Err(syn::Error::new(
-                    span,
-                    format!(
-                        "asset `{logical}` media type in the release asset manifest is `{}` but the file is `{media_type}`; rerun the build",
-                        entry.media_type
-                    ),
-                ));
-            }
-            let expected_emitted = hashed_name(&logical, &entry.hash);
-            if entry.emitted != expected_emitted {
-                return Err(syn::Error::new(
-                    span,
-                    format!(
-                        "asset `{logical}` has emitted name `{}` in the release asset manifest but `{expected_emitted}` was expected; rerun the build",
-                        entry.emitted
-                    ),
-                ));
-            }
-            (entry.hash, entry.media_type)
-        }
-        None => (computed_hash, media_type.to_owned()),
-    };
-
     let source_literal = LitStr::new(&logical, span);
-    let media_literal = LitStr::new(&media_type, span);
+    let media_literal = LitStr::new(media_type, span);
     let hash_literal = LitStr::new(&hash, span);
     let dimensions = match dimensions {
         Some((width, height)) => quote! {
@@ -118,97 +61,12 @@ fn expand_asset_at_with_manifest(
     Ok(quote! {
         #facade::Asset::new(
             #source_literal,
+            ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), #source_literal),
             #media_literal,
             #hash_literal,
             #dimensions,
-            ::core::include_bytes!(::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), #source_literal)),
         )
     })
-}
-
-struct ManifestEntry {
-    hash: String,
-    media_type: String,
-    emitted: String,
-}
-
-fn read_manifest_entry(
-    manifest_path: &Path,
-    logical: &str,
-    span: Span,
-) -> syn::Result<ManifestEntry> {
-    let source = fs::read_to_string(manifest_path).map_err(|error| {
-        syn::Error::new(
-            span,
-            format!(
-                "failed to read asset manifest `{}`: {error}",
-                manifest_path.display()
-            ),
-        )
-    })?;
-    let manifest: serde_json::Value = serde_json::from_str(&source).map_err(|error| {
-        syn::Error::new(
-            span,
-            format!(
-                "failed to parse asset manifest `{}`: {error}",
-                manifest_path.display()
-            ),
-        )
-    })?;
-    let entries = manifest
-        .get("entries")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| {
-            syn::Error::new(
-                span,
-                format!(
-                    "asset manifest `{}` has no `entries` array",
-                    manifest_path.display()
-                ),
-            )
-        })?;
-    let entry = entries
-        .iter()
-        .find(|entry| entry.get("logical").and_then(serde_json::Value::as_str) == Some(logical))
-        .ok_or_else(|| {
-            syn::Error::new(
-                span,
-                format!(
-                    "asset `{logical}` is not listed in the release asset manifest `{}`; declare it under [app] assets or rerun the build",
-                    manifest_path.display()
-                ),
-            )
-        })?;
-    let string_field = |name: &str| {
-        entry
-            .get(name)
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned)
-            .ok_or_else(|| {
-                syn::Error::new(
-                    span,
-                    format!(
-                        "asset manifest entry for `{logical}` is missing string field `{name}`"
-                    ),
-                )
-            })
-    };
-    Ok(ManifestEntry {
-        hash: string_field("hash")?,
-        media_type: string_field("media_type")?,
-        emitted: string_field("emitted")?,
-    })
-}
-
-fn hashed_name(logical: &str, hash: &str) -> String {
-    let file_name = logical
-        .rsplit('/')
-        .next()
-        .expect("logical path has a file name");
-    match file_name.rsplit_once('.') {
-        Some((stem, extension)) => format!("{stem}.{hash}.{extension}"),
-        None => format!("{file_name}.{hash}"),
-    }
 }
 
 fn validate_logical_path(logical: &str, span: Span) -> syn::Result<()> {
@@ -423,8 +281,8 @@ mod tests {
         let mut bytes = vec![0xFF, 0xD8];
         bytes.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00]);
         bytes.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x11, 0x08]);
-        bytes.extend_from_slice(&[0x02, 0x58]); // height 600
-        bytes.extend_from_slice(&[0x03, 0x20]); // width 800
+        bytes.extend_from_slice(&[0x02, 0x58]);
+        bytes.extend_from_slice(&[0x03, 0x20]);
         assert_eq!(parse_jpeg(&bytes), Some((800, 600)));
     }
 
@@ -434,8 +292,8 @@ mod tests {
         vp8x[0..4].copy_from_slice(b"RIFF");
         vp8x[8..12].copy_from_slice(b"WEBP");
         vp8x[12..16].copy_from_slice(b"VP8X");
-        vp8x[24..27].copy_from_slice(&[0x03, 0x00, 0x00]); // width - 1 = 3
-        vp8x[27..30].copy_from_slice(&[0x01, 0x00, 0x00]); // height - 1 = 1
+        vp8x[24..27].copy_from_slice(&[0x03, 0x00, 0x00]);
+        vp8x[27..30].copy_from_slice(&[0x01, 0x00, 0x00]);
         assert_eq!(parse_webp(&vp8x), Some((4, 2)));
 
         let mut vp8l = vec![0u8; 30];
@@ -449,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_files_and_builds_metadata() {
+    fn reads_files_and_builds_metadata_without_embedding() {
         let dir = TempDir::new();
         fs::create_dir_all(dir.0.join("assets")).unwrap();
         fs::write(dir.0.join("assets/logo.png"), png_header(3, 2)).unwrap();
@@ -460,7 +318,8 @@ mod tests {
         assert!(tokens.contains("image/png"), "{tokens}");
         assert!(tokens.contains("width : 3u32"), "{tokens}");
         assert!(tokens.contains("height : 2u32"), "{tokens}");
-        assert!(tokens.contains("include_bytes"), "{tokens}");
+        assert!(tokens.contains("Asset :: new"), "{tokens}");
+        assert!(!tokens.contains("include_bytes"), "{tokens}");
     }
 
     #[test]
@@ -475,129 +334,6 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(escaping.contains("`..`"), "{escaping}");
-    }
-
-    fn digest(bytes: &[u8]) -> String {
-        let digest = Sha256::digest(bytes);
-        let mut hash = String::new();
-        for byte in digest {
-            hash.push_str(&format!("{byte:02x}"));
-        }
-        hash
-    }
-
-    fn write_manifest(dir: &Path, entries: serde_json::Value) -> PathBuf {
-        let path = dir.join("assets-manifest.json");
-        fs::write(
-            &path,
-            serde_json::to_string(&serde_json::json!({ "entries": entries })).unwrap(),
-        )
-        .unwrap();
-        path
-    }
-
-    #[test]
-    fn manifest_hash_is_used_and_validated_against_the_file() {
-        let dir = TempDir::new();
-        fs::create_dir_all(dir.0.join("assets")).unwrap();
-        fs::write(dir.0.join("assets/photo.txt"), "photo").unwrap();
-        let hash = digest(b"photo");
-        let manifest = write_manifest(
-            &dir.0,
-            serde_json::json!([{
-                "logical": "/assets/photo.txt",
-                "hash": hash,
-                "media_type": "text/plain",
-                "emitted": format!("photo.{hash}.txt"),
-            }]),
-        );
-        let tokens = expand_asset_at_with_manifest(
-            &literal("/assets/photo.txt"),
-            &quote!(::sundae),
-            &dir.0,
-            Some(&manifest),
-        )
-        .unwrap()
-        .to_string();
-        assert!(tokens.contains(&hash), "{tokens}");
-        assert!(tokens.contains("text/plain"), "{tokens}");
-
-        let missing = write_manifest(
-            &dir.0,
-            serde_json::json!([{
-                "logical": "/assets/other.txt",
-                "hash": hash,
-                "media_type": "text/plain",
-                "emitted": format!("other.{hash}.txt"),
-            }]),
-        );
-        let error = expand_asset_at_with_manifest(
-            &literal("/assets/photo.txt"),
-            &quote!(::sundae),
-            &dir.0,
-            Some(&missing),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            error.contains("not listed in the release asset manifest"),
-            "{error}"
-        );
-        assert!(error.contains("/assets/photo.txt"), "{error}");
-
-        let stale = write_manifest(
-            &dir.0,
-            serde_json::json!([{
-                "logical": "/assets/photo.txt",
-                "hash": "deadbeef",
-                "media_type": "text/plain",
-                "emitted": "photo.deadbeef.txt",
-            }]),
-        );
-        let error = expand_asset_at_with_manifest(
-            &literal("/assets/photo.txt"),
-            &quote!(::sundae),
-            &dir.0,
-            Some(&stale),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            error.contains("changed after the release asset manifest"),
-            "{error}"
-        );
-        assert!(error.contains("deadbeef"), "{error}");
-        assert!(error.contains(&hash), "{error}");
-
-        let wrong_emitted = write_manifest(
-            &dir.0,
-            serde_json::json!([{
-                "logical": "/assets/photo.txt",
-                "hash": hash,
-                "media_type": "text/plain",
-                "emitted": "photo.txt",
-            }]),
-        );
-        let error = expand_asset_at_with_manifest(
-            &literal("/assets/photo.txt"),
-            &quote!(::sundae),
-            &dir.0,
-            Some(&wrong_emitted),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(error.contains("emitted name"), "{error}");
-
-        fs::write(&manifest, "{not-json").unwrap();
-        let error = expand_asset_at_with_manifest(
-            &literal("/assets/photo.txt"),
-            &quote!(::sundae),
-            &dir.0,
-            Some(&manifest),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(error.contains("failed to parse asset manifest"), "{error}");
     }
 
     #[test]

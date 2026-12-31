@@ -43,9 +43,7 @@ impl State {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
-    Add {
-        title: String,
-    },
+    Add { title: String },
     TogglePin(u64),
     Delete(u64),
 }

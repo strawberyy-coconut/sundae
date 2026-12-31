@@ -1,5 +1,8 @@
 # Delivery targets
 
+> **Note (current implementation):** parts of this document are superseded by decisions D63–D68 in [Decisions](../decisions.md). The CLI is a target-agnostic bundle tool, `sundae-target` exposes only `Target::bundle`, targets produce a bundle folder with `assets/`, hooks are `build.rs`, assets are cwd/URL descriptors, and hot reload is a future target-independent design ([Hot reload](../hot-reload.md)).
+
+
 The logical application can be shared across platforms; delivery cannot. A native build embeds bytes
 in an executable and restarts it to reload. A web build emits wasm, glue, a page, and content-hashed
 files, and reloads through a development server. A future static export writes files with no server.

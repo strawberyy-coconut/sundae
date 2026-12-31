@@ -1,13 +1,15 @@
 //! Platform entrypoints for Field Notes.
 //!
-//! Both platform hosts (`sundae_vanilla_target::run_app` and `sundae_web_target::run_app`)
-//! live in the target crates. This file only names the generated `App`.
+//! Both platform hosts live in the target crates; this file only names the
+//! generated `App` and the window configuration.
 
-mod routes;
+use field_notes::routes;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> sundae_vanilla_target::iced::Result {
-    sundae_vanilla_target::run_app::<routes::App>()
+    sundae_vanilla_target::run_app::<routes::App>(sundae_vanilla_target::WindowConfig::new(
+        "Field Notes",
+    ))
 }
 
 #[cfg(target_arch = "wasm32")]

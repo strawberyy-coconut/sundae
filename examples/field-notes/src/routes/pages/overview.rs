@@ -1,7 +1,7 @@
 //! `/` — overview page.
 
 use sundae::widget::{button, column, container, row, text};
-use sundae::{Cmd, Subscription, View};
+use sundae::{Assets, Cmd, Subscription, View};
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
@@ -32,7 +32,8 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
     Subscription::none()
 }
 
-pub fn view(_page: &Page, notebook: notebook::View<'_>) -> View<Message> {
+pub fn view(_page: &Page, notebook: notebook::View<'_>, assets: Assets<'_>) -> View<Message> {
+    let logo: View<Message> = sundae::image(&assets, &crate::assets::LOGO).into();
     let intro: View<Message> = text(
         "A tiny notebook shared by the native and web hosts. Notes live in app-owned shared state.",
     )
@@ -44,7 +45,7 @@ pub fn view(_page: &Page, notebook: notebook::View<'_>) -> View<Message> {
     ))
     .into();
 
-    let mut children = vec![intro, state];
+    let mut children = vec![logo, intro, state];
     if let Some(notice) = notebook.notice() {
         let notice: View<Message> = text(notice.to_owned()).into();
         children.push(notice);

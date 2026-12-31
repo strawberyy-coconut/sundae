@@ -34,7 +34,7 @@ pub use app::{
     AppContext, AppHandle, AppMessageOf, AppRoute, AppSpec, LayoutLookup, RootDispatch, RouteTable,
     RoutedMessage, Runtime, UpstreamParts,
 };
-pub use asset::{Asset, AssetStrategy, Dimensions};
+pub use asset::{Asset, AssetSource, AssetStrategy, Cwd, Dimensions, HasAssets};
 pub use capture::parse_capture;
 pub use chain::{RouteChain, TransitionPlan, plan_transition};
 pub use cmd::{
@@ -43,8 +43,8 @@ pub use cmd::{
 };
 pub use driver::{Driver, HistoryAction, HistoryEvent, MemoryDriver};
 pub use extract::{
-    Extractor, FromRef, HasCaptures, HasLayout, HasPathTail, HasQuery, HasRouteInfo, HasShared,
-    LayoutOwner, Path, Query, QueryError, RouteInfo, Scope,
+    Assets, Extractor, FromRef, HasCaptures, HasLayout, HasPathTail, HasQuery, HasRouteInfo,
+    HasShared, LayoutOwner, Path, Query, QueryError, RouteInfo, Scope,
 };
 pub use guards::{Guard, GuardResolution, MAX_GUARD_REDIRECTS, RedirectLoop, resolve_guards};
 pub use handlers::{

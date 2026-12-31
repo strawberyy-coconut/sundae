@@ -3,6 +3,7 @@ use std::fmt;
 use iced_futures::Subscription;
 use iced_runtime::Task;
 
+use crate::asset::{AssetStrategy, Cwd};
 use crate::{
     Cmd, Driver, HistoryAction, HistoryEvent, Nav, NavAccumulator, OwnerMessage, UpstreamTarget,
 };
@@ -158,8 +159,14 @@ pub trait HostedApp: RuntimeApp + 'static {
     where
         Self: 'a;
 
-    /// Build the app with default shared state.
-    fn create() -> Self;
+    /// Build the app with the host's asset strategy.
+    fn create_with_assets(assets: Box<dyn AssetStrategy>) -> Self;
+
+    /// Build the app with default shared state and the working-directory asset
+    /// strategy.
+    fn create() -> Self {
+        Self::create_with_assets(Box::new(Cwd))
+    }
 
     /// Resolve and mount a location, such as the driver's initial path.
     fn visit(&mut self, location: &str);

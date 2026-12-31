@@ -6,9 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-command-group.workspace = true
 serde.workspace = true
-sundae-build.workspace = true
 sundae-core.workspace = true
 sundae-target.workspace = true
 toml.workspace = true
@@ -18,6 +16,3 @@ iced.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true

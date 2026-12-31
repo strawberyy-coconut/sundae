@@ -1,5 +1,8 @@
 # Native target
 
+> **Note (current implementation):** parts of this document are superseded by decisions D63–D68 in [Decisions](../decisions.md). The CLI is a target-agnostic bundle tool, `sundae-target` exposes only `Target::bundle`, targets produce a bundle folder with `assets/`, hooks are `build.rs`, assets are cwd/URL descriptors, and hot reload is a future target-independent design ([Hot reload](../hot-reload.md)).
+
+
 The native target produces a host executable that runs the same iced application the rest of Sundae
 builds. It is the simplest delivery path: no network server, no separate asset directory, and no
 cross-compilation toolchain unless the application chooses one.

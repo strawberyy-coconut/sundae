@@ -35,5 +35,7 @@ pub fn view(_page: &Page) -> View<Message> {
     let back: View<Message> = button(text("Back to overview"))
         .on_press(Message::BackToOverview)
         .into();
-    container(column([about, back]).spacing(8)).padding(16).into()
+    container(column([about, back]).spacing(8))
+        .padding(16)
+        .into()
 }

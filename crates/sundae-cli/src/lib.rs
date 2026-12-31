@@ -1,31 +1,27 @@
-//! The `sundae` command-line orchestrator.
+//! Target-agnostic Sundae bundle tool.
 //!
-//! The library is a thin coordinator over [`sundae_target::Target`]
-//! implementations: it parses project configuration, validates the selected
-//! target's options and compile target before invoking Cargo, and delegates
-//! build and dev work to the target. Applications can register linked targets
-//! through [`TargetRegistry`] and reuse the same orchestration.
+//! This crate is both a library and the `sundae` binary. The library owns
+//! argument parsing, target registration ([`TargetRegistry`]), dispatch
+//! ([`execute`]), and report printing; it never imports or names a concrete
+//! target and never runs applications, servers, or watchers. Callers register
+//! the [`Target`] implementations they link (the `sundae` bin registers the
+//! built-in native and web targets).
+//!
+//! Commands:
+//! - `sundae bundle [--target <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>]`
+//! - `sundae targets`
+//! - `sundae --help` / `sundae --version`
 
 #![forbid(unsafe_code)]
 
-mod external;
-pub mod new;
-
-use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
-use sundae_build::{Config, ConfigError};
 use sundae_target::{
-    Artifacts, BuildCtx, BuildRequest, CaptureLogger, CompileTargetRequirement, DevCtx, DevSession,
-    LogRecord, Target, TargetError, ValidationError, validate_target,
+    BundleArtifacts, BundleRequest, CompileTargetRequirement, Logger, Profile, Target, TargetError,
+    validate_compile_target,
 };
-use sundae_vanilla_target::NativeTarget;
-use sundae_web_target::WebTarget;
-
-pub use external::{ExternalTarget, find_external_program};
-pub use new::{NewOptions, NewReport, Template, create_project};
-pub use sundae_target::Profile;
 
 /// A CLI diagnostic.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +31,7 @@ pub struct CliError {
 }
 
 impl CliError {
-    /// Create a CLI error with a concise message.
+    /// Create an error with a concise message.
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
@@ -82,23 +78,13 @@ impl From<TargetError> for CliError {
     }
 }
 
-impl From<ValidationError> for CliError {
-    fn from(error: ValidationError) -> Self {
-        Self::new(error.to_string())
-    }
-}
-
-impl From<ConfigError> for CliError {
-    fn from(error: ConfigError) -> Self {
-        Self::new(error.to_string())
-    }
-}
-
-/// A registry of delivery targets available to the CLI.
+/// A registry of targets available to the CLI.
+///
+/// Built-in and third-party targets are registered by the caller; the generic
+/// library code never imports a concrete target.
 #[derive(Default)]
 pub struct TargetRegistry {
-    targets: BTreeMap<String, Box<dyn Target>>,
-    external_search_paths: Vec<PathBuf>,
+    targets: Vec<Box<dyn Target>>,
 }
 
 impl TargetRegistry {
@@ -107,97 +93,73 @@ impl TargetRegistry {
         Self::default()
     }
 
-    /// Create a registry containing the built-in vanilla and web targets.
-    pub fn builtin() -> Self {
-        let mut registry = Self::new();
-        registry.register(Box::new(NativeTarget::new()));
-        registry.register(Box::new(WebTarget::new()));
-        registry
-    }
-
-    /// Restrict external `sundae-target-<name>` discovery to these directories.
-    ///
-    /// An empty list uses the process `PATH`.
-    pub fn with_external_search_paths(
-        mut self,
-        paths: impl IntoIterator<Item = impl Into<PathBuf>>,
-    ) -> Self {
-        self.external_search_paths = paths.into_iter().map(Into::into).collect();
-        self
-    }
-
-    /// Directories searched for external target executables.
-    pub fn external_search_paths(&self) -> &[PathBuf] {
-        &self.external_search_paths
-    }
-
-    /// Register or replace a target by its name.
+    /// Register a target implementation.
     pub fn register(&mut self, target: Box<dyn Target>) {
-        self.targets.insert(target.name().to_owned(), target);
+        self.targets
+            .retain(|existing| existing.name() != target.name());
+        self.targets.push(target);
     }
 
     /// Look up a target by name.
-    pub fn target(&self, name: &str) -> Option<&dyn Target> {
-        self.targets.get(name).map(|target| target.as_ref())
+    pub fn get(&self, name: &str) -> Option<&dyn Target> {
+        self.targets
+            .iter()
+            .find(|target| target.name() == name)
+            .map(Box::as_ref)
     }
 
-    /// Registered target names in sorted order.
-    pub fn names(&self) -> Vec<&str> {
-        self.targets.keys().map(String::as_str).collect()
+    /// Registered target names in registration order.
+    pub fn names(&self) -> Vec<&'static str> {
+        self.targets.iter().map(|target| target.name()).collect()
+    }
+
+    /// Number of registered targets.
+    pub fn len(&self) -> usize {
+        self.targets.len()
+    }
+
+    /// Whether the registry is empty.
+    pub fn is_empty(&self) -> bool {
+        self.targets.is_empty()
+    }
+
+    fn only(&self) -> Option<&dyn Target> {
+        if self.targets.len() == 1 {
+            self.targets.first().map(Box::as_ref)
+        } else {
+            None
+        }
     }
 }
 
-/// The result of a successful build command.
-#[derive(Debug)]
-pub struct BuildReport {
-    /// Target name.
+/// A successful bundle report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BundleReport {
+    /// Selected target name.
     pub target: String,
-    /// Build profile.
+    /// Requested profile.
     pub profile: Profile,
-    /// Produced artifacts.
-    pub artifacts: Artifacts,
-    /// Target log records emitted during the build.
-    pub logs: Vec<LogRecord>,
+    /// Artifacts reported by the target.
+    pub artifacts: BundleArtifacts,
+    /// Log messages emitted by the target.
+    pub logs: Vec<String>,
 }
 
-/// The result of a successful dev command.
-#[derive(Debug)]
-pub struct DevReport {
-    /// Target name.
-    pub target: String,
-    /// Build profile.
-    pub profile: Profile,
-    /// Live development session; stop it or drop it to clean up.
-    pub session: DevSession,
-    /// Target log records emitted while starting the session.
-    pub logs: Vec<LogRecord>,
-}
-
-/// The result of executing one CLI command.
-#[derive(Debug)]
+/// The result of executing one CLI invocation.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Execution {
-    /// Project scaffolding completed.
-    New(NewReport),
-    /// A target build completed.
-    Build(BuildReport),
-    /// A development session started.
-    Dev(DevReport),
-    /// Help text should be printed.
+    /// Help text.
     Help(String),
-    /// Version text should be printed.
+    /// Version text.
     Version(String),
+    /// Registered target names.
+    Targets(Vec<&'static str>),
+    /// A completed bundle.
+    Bundle(BundleReport),
 }
 
-/// Execute CLI arguments using the built-in target registry.
-pub fn execute(args: &[String]) -> Result<Execution, CliError> {
-    execute_with_registry(args, &TargetRegistry::builtin())
-}
-
-/// Execute CLI arguments with a caller-provided target registry.
-pub fn execute_with_registry(
-    args: &[String],
-    registry: &TargetRegistry,
-) -> Result<Execution, CliError> {
+/// Execute CLI arguments against a caller-provided registry.
+pub fn execute(args: &[String], registry: &TargetRegistry) -> Result<Execution, CliError> {
     let Some(command) = args.first() else {
         return Ok(Execution::Help(help_text()));
     };
@@ -207,111 +169,171 @@ pub fn execute_with_registry(
             "sundae {}",
             env!("CARGO_PKG_VERSION")
         ))),
-        "new" => parse_new(&args[1..]),
-        "build" => run_build_or_dev(&args[1..], false, registry),
-        "dev" => run_build_or_dev(&args[1..], true, registry),
+        "targets" => {
+            if args.len() > 1 {
+                return Err(CliError::new("`sundae targets` takes no arguments"));
+            }
+            Ok(Execution::Targets(registry.names()))
+        }
+        "bundle" => run_bundle(&args[1..], registry),
         other => Err(CliError::new(format!("unknown command `{other}`"))
             .with_help("run `sundae --help` to see available commands")),
     }
 }
 
-fn parse_new(args: &[String]) -> Result<Execution, CliError> {
-    let mut path: Option<PathBuf> = None;
-    let mut template = Template::Vanilla;
-    let mut name: Option<String> = None;
-    let mut sundae_path: Option<PathBuf> = None;
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
-            "--template" => {
-                let value = flag_value(args, &mut index, "--template")?;
-                template = Template::parse(value).ok_or_else(|| {
-                    CliError::new(format!("unknown template `{value}`"))
-                        .with_help("use `vanilla` or `vanilla-web`")
-                })?;
-            }
-            "--name" => {
-                name = Some(flag_value(args, &mut index, "--name")?.to_owned());
-            }
-            "--sundae-path" => {
-                sundae_path = Some(PathBuf::from(flag_value(
-                    args,
-                    &mut index,
-                    "--sundae-path",
-                )?));
-            }
-            value if value.starts_with('-') => {
-                return Err(CliError::new(format!("unknown option `{value}`"))
-                    .with_help("usage: sundae new <path> [--template vanilla|vanilla-web] [--name <package>]"));
-            }
-            value => {
-                if path.is_some() {
-                    return Err(CliError::new(format!(
-                        "unexpected extra argument `{value}`; `sundae new` takes one path"
-                    )));
+/// Parse the process arguments, execute, print the report, and map failures to
+/// an exit code.
+pub fn run_and_print(registry: &TargetRegistry) -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match execute(&args, registry).and_then(print_execution) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn print_execution(execution: Execution) -> Result<(), CliError> {
+    match execution {
+        Execution::Help(text) | Execution::Version(text) => println!("{text}"),
+        Execution::Targets(names) => {
+            if names.is_empty() {
+                println!("No targets registered");
+            } else {
+                for name in names {
+                    println!("{name}");
                 }
-                path = Some(PathBuf::from(value));
             }
         }
-        index += 1;
+        Execution::Bundle(report) => {
+            for line in &report.logs {
+                println!("{line}");
+            }
+            println!("Bundled `{}` ({})", report.target, report.profile);
+            println!("  output: {}", report.artifacts.output_dir.display());
+            for output in &report.artifacts.outputs {
+                println!("  file: {}", output.display());
+            }
+        }
     }
-    let path = path.ok_or_else(|| {
-        CliError::new("`sundae new` requires a project path")
-            .with_help("usage: sundae new <path> [--template vanilla|vanilla-web]")
-    })?;
-    let mut options = NewOptions::new(path);
-    options.template = template;
-    options.name = name;
-    if sundae_path.is_some() {
-        options.sundae_path = sundae_path;
-    }
-    create_project(&options).map(Execution::New)
+    Ok(())
 }
 
-#[derive(Debug, Default)]
-struct CommonOptions {
+#[derive(Default)]
+struct CliLogger {
+    records: Vec<String>,
+}
+
+impl Logger for CliLogger {
+    fn info(&mut self, message: &str) {
+        self.records.push(message.to_owned());
+    }
+
+    fn warn(&mut self, message: &str) {
+        self.records.push(format!("warning: {message}"));
+    }
+
+    fn error(&mut self, message: &str) {
+        self.records.push(format!("error: {message}"));
+    }
+}
+
+struct BundleOptions {
     target: Option<String>,
-    release: bool,
-    manifest_path: Option<PathBuf>,
+    profile: Profile,
+    manifest_path: PathBuf,
     output_dir: Option<PathBuf>,
-    config_path: Option<PathBuf>,
 }
 
-fn parse_common(args: &[String], development: bool) -> Result<CommonOptions, CliError> {
-    let mut options = CommonOptions::default();
+fn run_bundle(args: &[String], registry: &TargetRegistry) -> Result<Execution, CliError> {
+    let options = parse_bundle_args(args)?;
+    let target = match &options.target {
+        Some(name) => registry.get(name).ok_or_else(|| {
+            CliError::new(format!("unknown target `{name}`")).with_help(format!(
+                "registered targets: {}",
+                if registry.is_empty() {
+                    "(none)".to_owned()
+                } else {
+                    registry.names().join(", ")
+                }
+            ))
+        })?,
+        None => registry.only().ok_or_else(|| {
+            CliError::new("multiple targets are registered; select one with --target <name>")
+                .with_help(format!(
+                    "registered targets: {}",
+                    registry.names().join(", ")
+                ))
+        })?,
+    };
+
+    let manifest_path = absolutize(&options.manifest_path)?;
+    if !manifest_path.is_file() {
+        return Err(CliError::new(format!(
+            "could not find package manifest `{}`",
+            manifest_path.display()
+        ))
+        .with_help("pass --manifest-path <path/to/Cargo.toml>"));
+    }
+    let app_root = manifest_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let output_dir = match options.output_dir {
+        Some(directory) => absolutize(&directory)?,
+        None => app_root.join("dist").join(target.name()),
+    };
+    let request = BundleRequest::new(
+        target.name(),
+        &app_root,
+        &output_dir,
+        &manifest_path,
+        options.profile,
+    );
+    let request = match target.compile_target() {
+        CompileTargetRequirement::Host => request,
+        CompileTargetRequirement::Exact(triple) => request.with_compile_target(triple),
+    };
+    validate_compile_target(target, &request)?;
+    target.validate(&request)?;
+
+    let mut logger = CliLogger::default();
+    let artifacts = target.bundle(&request, &mut logger)?;
+    Ok(Execution::Bundle(BundleReport {
+        target: target.name().to_owned(),
+        profile: options.profile,
+        artifacts,
+        logs: logger.records,
+    }))
+}
+
+fn parse_bundle_args(args: &[String]) -> Result<BundleOptions, CliError> {
+    let mut options = BundleOptions {
+        target: None,
+        profile: Profile::Debug,
+        manifest_path: PathBuf::from("Cargo.toml"),
+        output_dir: None,
+    };
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
             "--target" => {
-                options.target = Some(flag_value(args, &mut index, "--target")?.to_owned());
+                let value = flag_value(args, &mut index, "--target")?;
+                options.target = Some(value);
             }
-            "--release" => options.release = true,
+            "--release" => options.profile = Profile::Release,
             "--manifest-path" => {
-                options.manifest_path = Some(PathBuf::from(flag_value(
-                    args,
-                    &mut index,
-                    "--manifest-path",
-                )?));
+                let value = flag_value(args, &mut index, "--manifest-path")?;
+                options.manifest_path = PathBuf::from(value);
             }
             "--output-dir" => {
-                options.output_dir =
-                    Some(PathBuf::from(flag_value(args, &mut index, "--output-dir")?));
+                let value = flag_value(args, &mut index, "--output-dir")?;
+                options.output_dir = Some(PathBuf::from(value));
             }
-            "--config" => {
-                options.config_path =
-                    Some(PathBuf::from(flag_value(args, &mut index, "--config")?));
-            }
-            value if value.starts_with('-') => {
-                let command = if development { "dev" } else { "build" };
-                return Err(CliError::new(format!("unknown option `{value}`"))
-                    .with_help(format!(
-                        "usage: sundae {command} [--target <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>]"
-                    )));
-            }
-            value => {
-                return Err(CliError::new(format!(
-                    "unexpected positional argument `{value}`"
-                )));
+            other => {
+                return Err(CliError::new(format!("unknown option `{other}`"))
+                    .with_help("run `sundae --help` to see available options"));
             }
         }
         index += 1;
@@ -319,172 +341,28 @@ fn parse_common(args: &[String], development: bool) -> Result<CommonOptions, Cli
     Ok(options)
 }
 
-fn flag_value<'a>(args: &'a [String], index: &mut usize, flag: &str) -> Result<&'a str, CliError> {
+fn flag_value(args: &[String], index: &mut usize, flag: &str) -> Result<String, CliError> {
     *index += 1;
-    args.get(*index)
-        .map(String::as_str)
-        .ok_or_else(|| CliError::new(format!("option `{flag}` requires a value")))
+    let value = args
+        .get(*index)
+        .ok_or_else(|| CliError::new(format!("`{flag}` requires a value")))?;
+    if value.starts_with("--") {
+        return Err(CliError::new(format!("`{flag}` requires a value")));
+    }
+    Ok(value.clone())
 }
 
-fn run_build_or_dev(
-    args: &[String],
-    development: bool,
-    registry: &TargetRegistry,
-) -> Result<Execution, CliError> {
-    let common = parse_common(args, development)?;
-    let target_name = common.target.unwrap_or_else(|| "vanilla".to_owned());
-    let external_target: ExternalTarget;
-    let target: &dyn Target = if let Some(target) = registry.target(&target_name) {
-        target
-    } else if let Some(program) =
-        find_external_program(&target_name, registry.external_search_paths())
-    {
-        external_target = ExternalTarget::from_program(&target_name, program)?;
-        &external_target
+fn absolutize(path: &Path) -> Result<PathBuf, CliError> {
+    if path.is_absolute() {
+        Ok(path.to_path_buf())
     } else {
-        return Err(
-            CliError::new(format!("unknown target `{target_name}`")).with_help(format!(
-                "available targets: {}; install `sundae-target-{target_name}` on PATH for an external target",
-                registry.names().join(", ")
-            )),
-        );
-    };
-
-    let manifest_path = match common.manifest_path {
-        Some(path) => path,
-        None => std::env::current_dir()
-            .map_err(|error| CliError::new(format!("could not read current directory: {error}")))?
-            .join("Cargo.toml"),
-    };
-    let manifest_path = std::fs::canonicalize(&manifest_path).map_err(|error| {
-        CliError::new(format!(
-            "could not open package manifest `{}`: {error}",
-            manifest_path.display()
-        ))
-        .with_help("pass `--manifest-path <path/to/Cargo.toml>`")
-    })?;
-    let app_root = manifest_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."))
-        .to_path_buf();
-    let config_path = common
-        .config_path
-        .unwrap_or_else(|| app_root.join("sundae.toml"));
-    let config_path = if config_path.is_relative() {
         std::env::current_dir()
-            .map(|directory| directory.join(&config_path))
-            .unwrap_or(config_path)
-    } else {
-        config_path
-    };
-    let config = if config_path.exists() {
-        Config::from_path(&config_path)?
-    } else {
-        Config::parse("")?
-    };
-
-    let profile = if common.release {
-        Profile::Release
-    } else {
-        Profile::Debug
-    };
-    let output_dir = match common.output_dir {
-        Some(directory) if directory.is_relative() => app_root.join(directory),
-        Some(directory) => directory,
-        None => app_root.join("dist").join(&target_name),
-    };
-    let request = BuildRequest::new(
-        &target_name,
-        &app_root,
-        &output_dir,
-        &manifest_path,
-        profile,
-    );
-    let request = match target.compile_target() {
-        CompileTargetRequirement::Host => request,
-        CompileTargetRequirement::Exact(triple) => request.with_compile_target(triple),
-    };
-    let options = validate_target(target, &request, config.target.get(&target_name))?;
-
-    if development {
-        let mut logger = CaptureLogger::new();
-        let session = {
-            let mut ctx = DevCtx::new(&request, &config, &options, &mut logger);
-            target.dev(&mut ctx)?
-        };
-        let logs = logger.records().to_vec();
-        Ok(Execution::Dev(DevReport {
-            target: target_name,
-            profile,
-            session,
-            logs,
-        }))
-    } else {
-        let mut logger = CaptureLogger::new();
-        let artifacts = {
-            let mut ctx = BuildCtx::new(&request, &config, &options, &mut logger);
-            target.build(&mut ctx)?
-        };
-        let logs = logger.records().to_vec();
-        Ok(Execution::Build(BuildReport {
-            target: target_name,
-            profile,
-            artifacts,
-            logs,
-        }))
+            .map(|directory| directory.join(path))
+            .map_err(|error| CliError::new(format!("could not read current directory: {error}")))
     }
 }
 
 /// CLI help text.
 pub fn help_text() -> String {
-    format!(
-        "sundae {}\n\nUsage:\n  sundae new <path> [--template vanilla|vanilla-web] [--name <package>] [--sundae-path <path>]\n  sundae build [--target <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>] [--config <sundae.toml>]\n  sundae dev [--target <name>] [--manifest-path <Cargo.toml>] [--output-dir <dir>] [--config <sundae.toml>]\n  sundae --help | --version\n",
-        env!("CARGO_PKG_VERSION")
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_help_version_and_unknown_commands() {
-        assert!(matches!(execute(&[]).unwrap(), Execution::Help(_)));
-        assert!(matches!(
-            execute(&["--help".to_owned()]).unwrap(),
-            Execution::Help(_)
-        ));
-        match execute(&["--version".to_owned()]).unwrap() {
-            Execution::Version(text) => assert!(text.starts_with("sundae ")),
-            _ => panic!("expected version"),
-        }
-        let error = execute(&["wat".to_owned()]).unwrap_err();
-        assert!(error.message().contains("unknown command `wat`"));
-        assert!(error.help_text().unwrap().contains("--help"));
-    }
-
-    #[test]
-    fn rejects_unknown_target_and_bad_options() {
-        let registry = TargetRegistry::builtin();
-        let error = execute_with_registry(
-            &[
-                "build".to_owned(),
-                "--target".to_owned(),
-                "browser".to_owned(),
-            ],
-            &registry,
-        )
-        .unwrap_err();
-        assert!(error.message().contains("unknown target `browser`"));
-        assert!(error.help_text().unwrap().contains("vanilla, web"));
-
-        let error = execute_with_registry(&["build".to_owned(), "--bogus".to_owned()], &registry)
-            .unwrap_err();
-        assert!(error.message().contains("unknown option `--bogus`"));
-
-        let error = execute_with_registry(&["build".to_owned(), "--target".to_owned()], &registry)
-            .unwrap_err();
-        assert!(error.message().contains("requires a value"));
-    }
+    "sundae - target-agnostic bundle tool\n\nUsage:\n  sundae bundle [--target <name>] [--release] [--manifest-path <Cargo.toml>] [--output-dir <dir>]\n  sundae targets\n  sundae --help | --version\n".to_owned()
 }

@@ -40,7 +40,7 @@ where
     A::Message: Send + 'static,
 {
     let driver = WebDriver::browser();
-    let mut app = A::create();
+    let mut app = A::create_with_assets(Box::new(crate::Url::new("")));
     let location = driver.current_path();
     app.visit(&location);
     let tasks = app.take_pending_tasks();

@@ -1,5 +1,8 @@
 # Web target
 
+> **Note (current implementation):** parts of this document are superseded by decisions D63–D68 in [Decisions](../decisions.md). The CLI is a target-agnostic bundle tool, `sundae-target` exposes only `Target::bundle`, targets produce a bundle folder with `assets/`, hooks are `build.rs`, assets are cwd/URL descriptors, and hot reload is a future target-independent design ([Hot reload](../hot-reload.md)).
+
+
 The web target delivers the same Sundae application and iced UI as wasm, running on iced’s existing
 browser path: winit’s web driver and wgpu on WebGL, drawing to a canvas. Sundae adds routing,
 history, assets, bundling, and the development loop around that stack. It does not introduce a second

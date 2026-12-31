@@ -1,5 +1,8 @@
 # Crates
 
+> **Note (current implementation):** parts of this document are superseded by decisions D63–D68 in [Decisions](../decisions.md). The CLI is a target-agnostic bundle tool, `sundae-target` exposes only `Target::bundle`, targets produce a bundle folder with `assets/`, hooks are `build.rs`, assets are cwd/URL descriptors, and hot reload is a future target-independent design ([Hot reload](../hot-reload.md)).
+
+
 Sundae is a workspace of focused crates. The facade is what applications depend on; the internal
 boundaries keep routing and state independent of delivery.
 

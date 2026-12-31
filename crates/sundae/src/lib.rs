@@ -15,6 +15,8 @@ pub use iced_widget::core::{
     border,
 };
 pub use sundae_core::*;
+mod asset;
+pub use asset::image;
 pub use sundae_macros::{asset, routes};
 pub use sundae_routing::{
     InsertError, MatchError, Param, PathError, PathTail, PathTailError, Pattern, Probe, RawMatch,

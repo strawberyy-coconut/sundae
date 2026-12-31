@@ -1,5 +1,8 @@
 # Hooks
 
+> **Note (current implementation):** parts of this document are superseded by decisions D63–D68 in [Decisions](../decisions.md). The CLI is a target-agnostic bundle tool, `sundae-target` exposes only `Target::bundle`, targets produce a bundle folder with `assets/`, hooks are `build.rs`, assets are cwd/URL descriptors, and hot reload is a future target-independent design ([Hot reload](../hot-reload.md)).
+
+
 Hooks are the generic build-time extension point in `sundae.toml`. They run commands that generate or
 transform files a target consumes: icons, asset metadata, copied fixtures, or generated Rust. They
 are target-scoped and ordered; they are not a second plugin system with privileged access to the

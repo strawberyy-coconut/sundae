@@ -1,19 +1,17 @@
 [package]
 name = "sundae-web-target"
-description = "Web delivery target for Sundae: wasm build, static assembly, and dev server"
+description = "Web delivery target for Sundae: wasm build, static bundle, and URL asset strategy"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-serde.workspace = true
 sundae-core.workspace = true
 sundae-target.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-sundae-build.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # fira-sans bundles a web fallback font: wasm has no system fonts to discover.

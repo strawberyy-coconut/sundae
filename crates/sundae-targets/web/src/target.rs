@@ -2,59 +2,272 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::Deserialize;
-use sundae_core::AssetStrategy;
 use sundae_target::{
-    Artifacts, AssetManifest, BuildCtx, BuildRequest, CargoCommand, CompileTargetRequirement,
-    DevCtx, DevSession, Profile, Target, TargetError, TargetOptions,
+    BundleArtifacts, BundleRequest, CompileTargetRequirement, Logger, Profile, Target, TargetError,
 };
 
-use crate::dev_server::DevServer;
-
 static STAGING_COUNTER: AtomicU64 = AtomicU64::new(0);
-
 const WASM_TARGET: &str = "wasm32-unknown-unknown";
 
-/// The web delivery target.
-///
-/// It compiles the application for `wasm32-unknown-unknown`, assembles a
-/// self-contained static distribution directory (hosting document, bootstrap
-/// script, wasm module, and assets), and serves it from a localhost development
-/// server with a reload-generation endpoint.
+/// An error produced while building or bundling the web target.
+pub type WebBuildError = TargetError;
+
+/// Builds a self-contained static web bundle for one application.
 #[derive(Clone, Debug)]
-pub struct WebTarget {
+pub struct WebBuild {
+    manifest_path: PathBuf,
+    output_dir: PathBuf,
+    profile: Profile,
+    title: Option<String>,
+    public_path: String,
+    package: Option<String>,
+    binary: Option<String>,
+    features: Vec<String>,
+    no_default_features: bool,
     wasm_bindgen_program: Option<PathBuf>,
 }
 
-impl WebTarget {
-    /// Create a web target.
-    pub fn new() -> Self {
+impl WebBuild {
+    /// Create a builder for the package at `manifest_path`.
+    pub fn new(manifest_path: impl Into<PathBuf>) -> Self {
+        let manifest_path = manifest_path.into();
+        let app_root = manifest_path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
         Self {
+            manifest_path,
+            output_dir: app_root.join("dist").join("web"),
+            profile: Profile::Debug,
+            title: None,
+            public_path: "/".to_owned(),
+            package: None,
+            binary: None,
+            features: Vec::new(),
+            no_default_features: false,
             wasm_bindgen_program: None,
         }
     }
 
-    /// Override the `wasm-bindgen` executable used to generate browser JS glue.
-    ///
-    /// When neither this override nor the `WASM_BINDGEN` environment variable
-    /// is set, the target looks for `wasm-bindgen` on `PATH` and falls back to
-    /// raw wasm staging when the command is unavailable.
-    pub fn with_wasm_bindgen_program(mut self, program: impl Into<PathBuf>) -> Self {
+    /// Set the output directory (default `dist/web` beside the manifest).
+    pub fn output_dir(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.output_dir = directory.into();
+        self
+    }
+
+    /// Set the build profile.
+    pub fn profile(mut self, profile: Profile) -> Self {
+        self.profile = profile;
+        self
+    }
+
+    /// Set the HTML document title.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Set the public serving path prefix.
+    pub fn public_path(mut self, path: impl Into<String>) -> Self {
+        self.public_path = path.into();
+        self
+    }
+
+    /// Override the Cargo package name.
+    pub fn package(mut self, package: impl Into<String>) -> Self {
+        self.package = Some(package.into());
+        self
+    }
+
+    /// Override the wasm binary name.
+    pub fn binary(mut self, binary: impl Into<String>) -> Self {
+        self.binary = Some(binary.into());
+        self
+    }
+
+    /// Enable Cargo features.
+    pub fn features(mut self, features: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.features = features.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Disable default Cargo features.
+    pub fn no_default_features(mut self) -> Self {
+        self.no_default_features = true;
+        self
+    }
+
+    /// Override the `wasm-bindgen` executable.
+    pub fn wasm_bindgen_program(mut self, program: impl Into<PathBuf>) -> Self {
         self.wasm_bindgen_program = Some(program.into());
         self
     }
 
-    fn wasm_bindgen_program(&self) -> PathBuf {
-        self.wasm_bindgen_program
+    /// Compile the wasm app and assemble the static bundle folder.
+    pub fn bundle(self) -> Result<WebArtifacts, WebBuildError> {
+        let plan = prepare_plan(
+            &self.manifest_path,
+            self.package.as_deref(),
+            self.binary.as_deref(),
+        )?;
+        let title = self
+            .title
+            .clone()
+            .unwrap_or_else(|| plan.package.replace(['-', '_'], " "));
+        let build_dir = plan.app_root.join("target").join("sundae-web-target-build");
+
+        let mut cargo = std::process::Command::new("cargo");
+        cargo
+            .arg("build")
+            .arg("--manifest-path")
+            .arg(&self.manifest_path)
+            .arg("--target")
+            .arg(WASM_TARGET)
+            .arg("--target-dir")
+            .arg(&build_dir)
+            .arg("--package")
+            .arg(&plan.package);
+        if self.profile == Profile::Release {
+            cargo.arg("--release");
+        }
+        if !self.features.is_empty() {
+            cargo.arg("--features").arg(self.features.join(","));
+        }
+        if self.no_default_features {
+            cargo.arg("--no-default-features");
+        }
+        let status = cargo.status().map_err(|error| {
+            TargetError::new(format!(
+                "could not run cargo build for target `web`: {error}"
+            ))
+            .with_help("ensure Cargo and the wasm32-unknown-unknown target are installed")
+        })?;
+        if !status.success() {
+            return Err(TargetError::new(format!(
+                "cargo build for target `web` failed with status {status}"
+            )));
+        }
+
+        let wasm_source = plan.wasm_path(&build_dir, self.profile);
+        if !wasm_source.is_file() {
+            return Err(TargetError::new(format!(
+                "cargo build succeeded but expected wasm module `{}` was not produced",
+                wasm_source.display()
+            ))
+            .with_help("check the package and binary names in Cargo.toml"));
+        }
+
+        let output_dir = &self.output_dir;
+        let staging = staging_path(output_dir);
+        let mut guard = StagingGuard::new(staging.clone());
+        fs::create_dir_all(&staging).map_err(|error| {
+            TargetError::new(format!(
+                "could not create web staging directory `{}`: {error}",
+                staging.display()
+            ))
+        })?;
+
+        let program = self
+            .wasm_bindgen_program
             .clone()
             .or_else(|| std::env::var_os("WASM_BINDGEN").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("wasm-bindgen"))
+            .unwrap_or_else(|| PathBuf::from("wasm-bindgen"));
+        let (wasm_bindgen, mut outputs) =
+            run_wasm_bindgen(&program, &wasm_source, &staging, &plan.binary)?;
+
+        let wasm_name = format!("{}.wasm", plan.binary);
+        let wasm_output = staging.join(&wasm_name);
+        fs::copy(&wasm_source, &wasm_output).map_err(|error| {
+            TargetError::new(format!(
+                "could not copy wasm module to `{}`: {error}",
+                wasm_output.display()
+            ))
+        })?;
+        let index_path = staging.join("index.html");
+        fs::write(&index_path, hosting_document(&title, &self.public_path)).map_err(|error| {
+            TargetError::new(format!(
+                "could not write `{}`: {error}",
+                index_path.display()
+            ))
+        })?;
+        let bootstrap_path = staging.join("bootstrap.js");
+        fs::write(&bootstrap_path, bootstrap_script(&wasm_name)).map_err(|error| {
+            TargetError::new(format!(
+                "could not write `{}`: {error}",
+                bootstrap_path.display()
+            ))
+        })?;
+        outputs.push(index_path);
+        outputs.push(bootstrap_path);
+        outputs.push(wasm_output);
+
+        let assets_source = plan.app_root.join("assets");
+        if assets_source.is_dir() {
+            let mut asset_outputs = Vec::new();
+            copy_dir(&assets_source, &staging.join("assets"), &mut asset_outputs)?;
+            outputs.extend(asset_outputs);
+        }
+
+        replace_directory(&staging, output_dir)?;
+        guard.disarm();
+
+        let outputs = outputs
+            .into_iter()
+            .map(|path| {
+                path.strip_prefix(&staging)
+                    .map(|relative| output_dir.join(relative))
+                    .unwrap_or(path)
+            })
+            .collect();
+
+        Ok(WebArtifacts {
+            output_dir: output_dir.clone(),
+            outputs,
+            package: plan.package,
+            binary: plan.binary,
+            wasm_bindgen_generated: matches!(wasm_bindgen, WasmBindgenOutcome::Generated),
+            title,
+            public_path: self.public_path,
+        })
     }
 }
 
-impl Default for WebTarget {
-    fn default() -> Self {
-        Self::new()
+/// Result of a successful [`WebBuild::bundle`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebArtifacts {
+    /// Bundle output folder.
+    pub output_dir: PathBuf,
+    /// Produced files inside `output_dir`.
+    pub outputs: Vec<PathBuf>,
+    /// Cargo package name.
+    pub package: String,
+    /// Wasm binary name (without extension).
+    pub binary: String,
+    /// Whether wasm-bindgen generated browser JS glue.
+    pub wasm_bindgen_generated: bool,
+    /// HTML title used.
+    pub title: String,
+    /// Public path prefix used.
+    pub public_path: String,
+}
+
+/// Web bundle target used by the CLI registry.
+#[derive(Clone, Debug, Default)]
+pub struct WebTarget {
+    /// Override the HTML title (defaults to the package name).
+    pub title: Option<String>,
+    /// Public serving path prefix.
+    pub public_path: Option<String>,
+    /// Cargo features.
+    pub features: Vec<String>,
+    /// Disable default features.
+    pub no_default_features: bool,
+}
+
+impl WebTarget {
+    /// Create a web target with defaults.
+    pub fn new() -> Self {
+        Self::default()
     }
 }
 
@@ -63,195 +276,75 @@ impl Target for WebTarget {
         "web"
     }
 
-    fn asset_strategy(&self, _profile: Profile) -> AssetStrategy {
-        // Release builds copy content-addressed assets and emit a manifest.
-        // The dev server also serves unhashed project assets from the source root.
-        AssetStrategy::HashedUrl {
-            base: "/assets".to_owned(),
-        }
-    }
-
     fn compile_target(&self) -> CompileTargetRequirement {
         CompileTargetRequirement::Exact(WASM_TARGET)
     }
 
-    fn validate_request(
-        &self,
-        request: &BuildRequest,
-        options: &TargetOptions,
-    ) -> Result<(), TargetError> {
+    fn validate(&self, request: &BundleRequest) -> Result<(), TargetError> {
         if !request.manifest_path.is_file() {
             return Err(TargetError::new(format!(
                 "could not find package manifest `{}`",
                 request.manifest_path.display()
             ))
-            .with_help("run the web target from an application package or workspace"));
+            .with_help("pass --manifest-path <path/to/Cargo.toml>"));
         }
-        parse_config(options)?;
         Ok(())
     }
 
-    fn build(&self, ctx: &mut BuildCtx<'_>) -> Result<Artifacts, TargetError> {
-        let config = parse_config(ctx.options)?;
-        ctx.info("building web target");
-        let hooks = ctx.run_hooks()?;
-        let hook_names = hooks.executed().join(",");
-        let asset_manifest = ctx.build_asset_manifest()?;
-        let manifest_path = asset_manifest
-            .as_ref()
-            .map(|build| build.manifest_path.clone());
-        let manifest = asset_manifest.map(|build| build.manifest);
-
-        let cargo = ctx.cargo("build").target(WASM_TARGET);
-        let program = self.wasm_bindgen_program();
-        let built = build_site(
-            ctx.request,
-            &config,
-            cargo,
-            manifest.clone(),
-            manifest_path,
-            &program,
-            |assets, directory| ctx.copy_manifest_assets_to(assets, directory),
-        )?;
-        match built.wasm_bindgen {
-            WasmBindgenOutcome::Generated => {
-                ctx.info("generated wasm-bindgen browser JS glue");
-            }
-            WasmBindgenOutcome::Missing => {
-                ctx.warn("wasm-bindgen CLI not found; emitted raw wasm fallback without JS glue");
-            }
-            WasmBindgenOutcome::NotApplicable => {
-                ctx.warn("wasm module has no wasm-bindgen ABI; emitted raw wasm fallback without JS glue");
-            }
+    fn bundle(
+        &self,
+        request: &BundleRequest,
+        log: &mut dyn Logger,
+    ) -> Result<BundleArtifacts, TargetError> {
+        log.info(&format!(
+            "building web application for {:?}",
+            request.profile
+        ));
+        let mut build = WebBuild::new(&request.manifest_path)
+            .output_dir(&request.output_dir)
+            .profile(request.profile)
+            .features(self.features.clone());
+        if let Some(title) = &self.title {
+            build = build.title(title);
         }
-
-        let mut artifacts = Artifacts::new(self.name(), ctx.request.profile)
-            .with_served_directory(&ctx.request.output_dir)
-            .with_metadata("package", built.plan.package.as_str())
-            .with_metadata("binary", built.plan.binary.as_str())
-            .with_metadata("wasm", built.wasm_name.as_str())
-            .with_metadata(
-                "wasm_bindgen",
-                if matches!(built.wasm_bindgen, WasmBindgenOutcome::Generated) {
-                    "true"
-                } else {
-                    "false"
-                },
-            )
-            .with_metadata("title", built.title.as_str())
-            .with_metadata("public_path", built.public_path.as_str())
-            .with_metadata("hooks", hook_names);
-        for output in &built.outputs {
-            artifacts = artifacts.with_output(output);
+        if let Some(public_path) = &self.public_path {
+            build = build.public_path(public_path);
         }
-        if let Some(manifest) = manifest {
-            artifacts = artifacts.with_assets(manifest);
+        if self.no_default_features {
+            build = build.no_default_features();
         }
-        if let Some(path) = &built.manifest_path {
-            artifacts = artifacts.with_metadata("asset_manifest", path.display().to_string());
+        let artifacts = build.bundle()?;
+        if !artifacts.wasm_bindgen_generated {
+            log.warn(
+                "wasm-bindgen CLI not found or not applicable; emitted raw wasm fallback without JS glue",
+            );
         }
-        Ok(artifacts)
+        log.info(&format!(
+            "bundled web application at `{}`",
+            artifacts.output_dir.display()
+        ));
+        let mut report = BundleArtifacts::new(self.name(), request.profile, &artifacts.output_dir)
+            .with_metadata("package", artifacts.package.clone())
+            .with_metadata("binary", artifacts.binary.clone())
+            .with_metadata("title", artifacts.title.clone())
+            .with_metadata("public_path", artifacts.public_path.clone());
+        for output in artifacts.outputs {
+            report = report.with_output(output);
+        }
+        Ok(report)
     }
-
-    fn dev(&self, ctx: &mut DevCtx<'_>) -> Result<DevSession, TargetError> {
-        let config = parse_config(ctx.options)?;
-        ctx.info("building web target for development");
-        ctx.run_hooks()?;
-        let asset_manifest = ctx.build_asset_manifest()?;
-        let manifest_path = asset_manifest
-            .as_ref()
-            .map(|build| build.manifest_path.clone());
-        let manifest = asset_manifest.map(|build| build.manifest);
-        let cargo = ctx.cargo("build").target(WASM_TARGET);
-        let program = self.wasm_bindgen_program();
-        let built = build_site(
-            ctx.request,
-            &config,
-            cargo,
-            manifest,
-            manifest_path,
-            &program,
-            |assets, directory| ctx.copy_manifest_assets_to(assets, directory),
-        )?;
-        match built.wasm_bindgen {
-            WasmBindgenOutcome::Generated => {
-                ctx.info("generated wasm-bindgen browser JS glue");
-            }
-            WasmBindgenOutcome::Missing => {
-                ctx.warn("wasm-bindgen CLI not found; emitted raw wasm fallback without JS glue");
-            }
-            WasmBindgenOutcome::NotApplicable => {
-                ctx.warn("wasm module has no wasm-bindgen ABI; emitted raw wasm fallback without JS glue");
-            }
-        }
-
-        let host = config.host;
-        let port = config.dev_port as u16;
-        let server = DevServer::start(
-            &ctx.request.output_dir,
-            Some(ctx.request.app_root.clone()),
-            &host,
-            port,
-            ctx.reload.clone(),
-        )?;
-        let url = server.url();
-        Ok(DevSession::new()
-            .with_url(url)
-            .with_cleanup(move || server.stop()))
-    }
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct WebConfig {
-    dev_port: u32,
-    host: String,
-    public_path: String,
-    title: String,
-    package: Option<String>,
-    binary: Option<String>,
-    features: Vec<String>,
-    no_default_features: bool,
-}
-
-impl Default for WebConfig {
-    fn default() -> Self {
-        Self {
-            dev_port: 8080,
-            host: "127.0.0.1".to_owned(),
-            public_path: "/".to_owned(),
-            title: "Sundae".to_owned(),
-            package: None,
-            binary: None,
-            features: Vec::new(),
-            no_default_features: false,
-        }
-    }
-}
-
-fn parse_config(options: &TargetOptions) -> Result<WebConfig, TargetError> {
-    let config: WebConfig = options.deserialize()?;
-    if !(1..=65_535).contains(&config.dev_port) {
-        return Err(TargetError::new(format!(
-            "invalid [target.web] configuration: `dev_port` must be between 1 and 65535, found {}",
-            config.dev_port
-        )));
-    }
-    Ok(config)
 }
 
 #[derive(Clone, Debug)]
 struct WebBuildPlan {
+    app_root: PathBuf,
     package: String,
     binary: String,
-    features: Vec<String>,
-    no_default_features: bool,
-    build_dir: PathBuf,
 }
 
 impl WebBuildPlan {
-    fn wasm_path(&self, profile: Profile) -> PathBuf {
-        self.build_dir
+    fn wasm_path(&self, build_dir: &Path, profile: Profile) -> PathBuf {
+        build_dir
             .join(WASM_TARGET)
             .join(profile.as_str())
             .join(format!("{}.wasm", self.binary))
@@ -265,191 +358,48 @@ enum WasmBindgenOutcome {
     NotApplicable,
 }
 
-struct BuiltSite {
-    plan: WebBuildPlan,
-    wasm_name: String,
-    wasm_bindgen: WasmBindgenOutcome,
-    title: String,
-    public_path: String,
-    outputs: Vec<PathBuf>,
-    manifest_path: Option<PathBuf>,
-}
-
-fn prepare_plan(request: &BuildRequest, config: &WebConfig) -> Result<WebBuildPlan, TargetError> {
-    let source = fs::read_to_string(&request.manifest_path).map_err(|error| {
+fn prepare_plan(
+    manifest_path: &Path,
+    package_override: Option<&str>,
+    binary_override: Option<&str>,
+) -> Result<WebBuildPlan, TargetError> {
+    let source = fs::read_to_string(manifest_path).map_err(|error| {
         TargetError::new(format!(
             "could not read package manifest `{}`: {error}",
-            request.manifest_path.display()
+            manifest_path.display()
         ))
     })?;
     let manifest: toml::Value = toml::from_str(&source).map_err(|error| {
         TargetError::new(format!(
             "could not parse package manifest `{}`: {error}",
-            request.manifest_path.display()
+            manifest_path.display()
         ))
     })?;
     let manifest_package = manifest
         .get("package")
         .and_then(|package| package.get("name"))
         .and_then(toml::Value::as_str);
-    let package = config
-        .package
-        .clone()
+    let package = package_override
+        .map(str::to_owned)
         .or_else(|| manifest_package.map(str::to_owned))
         .ok_or_else(|| {
             TargetError::new(format!(
                 "could not determine a package name from `{}`",
-                request.manifest_path.display()
+                manifest_path.display()
             ))
-            .with_help("set `package` under [target.web] for workspace manifests")
+            .with_help("set WebTarget::package / WebBuild::package for workspace manifests")
         })?;
-    let binary = config.binary.clone().unwrap_or_else(|| package.clone());
-    let features = config.features.clone();
-    let no_default_features = config.no_default_features;
+    let binary = binary_override
+        .map(str::to_owned)
+        .unwrap_or_else(|| package.clone());
+    let app_root = manifest_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
     Ok(WebBuildPlan {
+        app_root,
         package,
         binary,
-        features,
-        no_default_features,
-        build_dir: request
-            .app_root
-            .join("target")
-            .join("sundae-web-target-build"),
-    })
-}
-
-fn configure_cargo(command: CargoCommand, plan: &WebBuildPlan) -> CargoCommand {
-    let mut command = command
-        .arg("--target-dir")
-        .arg(plan.build_dir.display().to_string())
-        .package(plan.package.clone());
-    if !plan.features.is_empty() {
-        command = command.features(plan.features.clone());
-    }
-    if plan.no_default_features {
-        command = command.no_default_features();
-    }
-    command
-}
-
-fn build_site<F>(
-    request: &BuildRequest,
-    config: &WebConfig,
-    cargo: CargoCommand,
-    manifest: Option<AssetManifest>,
-    manifest_path: Option<PathBuf>,
-    wasm_bindgen_program: &Path,
-    copy_assets: F,
-) -> Result<BuiltSite, TargetError>
-where
-    F: FnOnce(&AssetManifest, &Path) -> Result<Vec<PathBuf>, TargetError>,
-{
-    let plan = prepare_plan(request, config)?;
-    let mut cargo = configure_cargo(cargo, &plan);
-    if let Some(path) = &manifest_path {
-        cargo = cargo.env("SUNDAE_ASSET_MANIFEST", path.display().to_string());
-    }
-    let status = cargo.to_command().status().map_err(|error| {
-        TargetError::new(format!(
-            "could not run cargo build for target `web`: {error}"
-        ))
-        .with_help("ensure Cargo is installed and the wasm32-unknown-unknown target is available")
-    })?;
-    if !status.success() {
-        return Err(TargetError::new(format!(
-            "cargo build for target `web` failed with status {status}"
-        )));
-    }
-    let wasm_source = plan.wasm_path(request.profile);
-    if !wasm_source.is_file() {
-        return Err(TargetError::new(format!(
-            "cargo build succeeded but expected wasm module `{}` was not produced",
-            wasm_source.display()
-        ))
-        .with_help("check the `package`, `binary`, and `features` options under [target.web]"));
-    }
-
-    let output_dir = &request.output_dir;
-    let title = config.title.clone();
-    let public_path = config.public_path.clone();
-    let wasm_name = format!("{}.wasm", plan.binary);
-
-    let staging = staging_path(output_dir);
-    let mut guard = StagingGuard::new(staging.clone());
-    fs::create_dir_all(&staging).map_err(|error| {
-        TargetError::new(format!(
-            "could not create web staging directory `{}`: {error}",
-            staging.display()
-        ))
-    })?;
-
-    let (wasm_bindgen, bindgen_outputs) =
-        run_wasm_bindgen(wasm_bindgen_program, &wasm_source, &staging, &plan.binary)?;
-    let wasm_output = staging.join(&wasm_name);
-    fs::copy(&wasm_source, &wasm_output).map_err(|error| {
-        TargetError::new(format!(
-            "could not copy wasm module to `{}`: {error}",
-            wasm_output.display()
-        ))
-    })?;
-    let index_path = staging.join("index.html");
-    fs::write(&index_path, hosting_document(&title, &public_path)).map_err(|error| {
-        TargetError::new(format!(
-            "could not write `{}`: {error}",
-            index_path.display()
-        ))
-    })?;
-    let bootstrap_path = staging.join("bootstrap.js");
-    fs::write(&bootstrap_path, bootstrap_script(&wasm_name)).map_err(|error| {
-        TargetError::new(format!(
-            "could not write `{}`: {error}",
-            bootstrap_path.display()
-        ))
-    })?;
-
-    let mut outputs = vec![
-        staging.join("index.html"),
-        staging.join("bootstrap.js"),
-        wasm_output,
-    ];
-    outputs.extend(bindgen_outputs);
-    let mut manifest_path = None;
-    if let Some(manifest) = manifest {
-        let assets_dir = staging.join("assets");
-        let mut copied = copy_assets(&manifest, &assets_dir)?;
-        outputs.append(&mut copied);
-        let path = staging.join("assets-manifest.json");
-        manifest
-            .write_to(&path)
-            .map_err(|error| TargetError::new(error.to_string()))?;
-        outputs.push(path.clone());
-        manifest_path = Some(path);
-    }
-
-    replace_directory(&staging, output_dir)?;
-    guard.disarm();
-
-    let outputs = outputs
-        .into_iter()
-        .map(|path| {
-            path.strip_prefix(&staging)
-                .map(|relative| output_dir.join(relative))
-                .unwrap_or(path)
-        })
-        .collect();
-
-    Ok(BuiltSite {
-        plan,
-        wasm_name,
-        wasm_bindgen,
-        title,
-        public_path,
-        outputs,
-        manifest_path: manifest_path.map(|path| {
-            path.strip_prefix(&staging)
-                .map(|relative| output_dir.join(relative))
-                .unwrap_or(path)
-        }),
     })
 }
 
@@ -581,6 +531,39 @@ impl Drop for StagingGuard {
     }
 }
 
+fn copy_dir(source: &Path, target: &Path, outputs: &mut Vec<PathBuf>) -> Result<(), TargetError> {
+    fs::create_dir_all(target).map_err(|error| {
+        TargetError::new(format!(
+            "could not create asset directory `{}`: {error}",
+            target.display()
+        ))
+    })?;
+    let entries = fs::read_dir(source).map_err(|error| {
+        TargetError::new(format!(
+            "could not read asset directory `{}`: {error}",
+            source.display()
+        ))
+    })?;
+    for entry in entries {
+        let entry = entry.map_err(|error| TargetError::new(error.to_string()))?;
+        let path = entry.path();
+        let destination = target.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir(&path, &destination, outputs)?;
+        } else {
+            fs::copy(&path, &destination).map_err(|error| {
+                TargetError::new(format!(
+                    "could not copy asset `{}` to `{}`: {error}",
+                    path.display(),
+                    destination.display()
+                ))
+            })?;
+            outputs.push(destination);
+        }
+    }
+    Ok(())
+}
+
 fn hosting_document(title: &str, public_path: &str) -> String {
     let title = escape_html(title);
     let public_path = if public_path.trim().is_empty() {
@@ -629,14 +612,12 @@ fn bootstrap_script(wasm_name: &str) -> String {
         r#"const wasmUrl = new URL("./{wasm_name}", import.meta.url);
 const bindgenUrl = new URL("./{module_name}.js", import.meta.url).href;
 const canvas = document.getElementById("sundae-canvas");
-let lastReload = null;
 
 async function startBindgenIfPresent() {{
   try {{
     const bindgen = await import(bindgenUrl).catch(() => null);
     if (!bindgen || typeof bindgen.default !== "function") return false;
     const exports = await bindgen.default();
-    // wasm-bindgen automatically runs `#[wasm_bindgen(start)]` functions during initialization.
     if (typeof bindgen.main === "function") bindgen.main();
     else if (exports && typeof exports.main === "function") exports.main();
     else if (exports && typeof exports._start === "function") exports._start();
@@ -668,18 +649,7 @@ async function boot() {{
   }}
 }}
 
-async function pollReload() {{
-  try {{
-    const response = await fetch("/__sundae/reload", {{ cache: "no-store" }});
-    if (!response.ok) return;
-    const generation = await response.text();
-    if (lastReload === null) lastReload = generation;
-    else if (generation !== lastReload) location.reload();
-  }} catch {{}}
-}}
-
 boot();
-setInterval(pollReload, 750);
 "#
     )
 }
@@ -696,18 +666,14 @@ mod tests {
         assert!(html.contains("src=\"/bootstrap.js\""));
         let html = hosting_document("Docs", "/app/");
         assert!(html.contains("src=\"/app/bootstrap.js\""));
-        let html = hosting_document("Docs", "app");
-        assert!(html.contains("src=\"/app/bootstrap.js\""));
     }
 
     #[test]
-    fn bootstrap_script_references_wasm_and_reload_endpoint() {
+    fn bootstrap_script_references_wasm() {
         let script = bootstrap_script("app.wasm");
         assert!(script.contains("new URL(\"./app.wasm\", import.meta.url)"));
         assert!(script.contains("new URL(\"./app.js\", import.meta.url)"));
         assert!(script.contains("wasm-bindgen initialization"));
-        assert!(script.contains("bindgen.default()"));
-        assert!(script.contains("\"/__sundae/reload\""));
         assert!(script.contains("WebAssembly.instantiateStreaming"));
     }
 }

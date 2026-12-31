@@ -68,8 +68,7 @@ pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
 
     for entry in notebook.entries() {
         let marker = if entry.pinned { "★" } else { "☆" };
-        let title: View<Message> =
-            text(format!("#{} {marker} {}", entry.id, entry.title)).into();
+        let title: View<Message> = text(format!("#{} {marker} {}", entry.id, entry.title)).into();
         let open: View<Message> = button(text("Open"))
             .on_press(Message::Open(entry.id))
             .into();

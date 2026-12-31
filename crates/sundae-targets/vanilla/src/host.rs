@@ -1,6 +1,6 @@
 #![cfg(not(target_arch = "wasm32"))]
 
-//! Iced window hosting for native Sundae applications.
+//! iced window hosting for native Sundae applications.
 
 pub use iced;
 use iced::{Element, Subscription, Task};
@@ -8,21 +8,38 @@ use sundae_core::{Driver, HostedApp, RuntimeApp};
 
 use crate::NativeDriver;
 
-/// Read the window title configured by the native target.
-///
-/// The target passes `SUNDAE_WINDOW_TITLE`; direct `cargo run` falls back to a
-/// generic title.
-pub fn window_title() -> String {
-    std::env::var("SUNDAE_WINDOW_TITLE").unwrap_or_else(|_| "Sundae".to_owned())
+/// Native window configuration supplied by the application in Rust.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowConfig {
+    /// Window title.
+    pub title: String,
+}
+
+impl WindowConfig {
+    /// Create a window configuration with the given title.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+        }
+    }
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self::new("Sundae")
+    }
 }
 
 /// Run a generated Sundae application in a native iced window.
 ///
 /// The host owns the history driver, drives each turn through [`HostedApp`],
-/// and folds history events back into the app.
-/// `--headless` (or `SUNDAE_HEADLESS`) resolves the initial location without
-/// opening a window and prints `resolved <location>`.
-pub fn run_app<A>() -> iced::Result
+/// and folds history events back into the app. The default asset strategy
+/// resolves assets relative to the current working directory, so running from
+/// the project root or from a bundle folder finds `assets/...`.
+///
+/// `--headless` resolves the initial location without opening a window and
+/// prints `resolved <location>`.
+pub fn run_app<A>(config: WindowConfig) -> iced::Result
 where
     A: HostedApp + 'static,
     A::Message: Send + 'static,
@@ -36,7 +53,11 @@ where
         println!("resolved {}", app.location().unwrap_or(location));
         return Ok(());
     }
-    run_with_subscription(boot::<A>, update::<A>, view::<A>, subscription::<A>)
+    let title = config.title;
+    iced::application(boot::<A>, update::<A>, view::<A>)
+        .title(move |_: &State<A>| title.clone())
+        .subscription(subscription::<A>)
+        .run()
 }
 
 fn headless_requested() -> bool {
@@ -104,7 +125,7 @@ where
         .unwrap_or_else(|| iced::widget::text("Not found").into())
 }
 
-/// Run an iced application using the native window title and no subscription.
+/// Run a low-level iced application using a generic window title.
 pub fn run<State, Message, Boot, Update, View>(
     boot: Boot,
     update: Update,
@@ -120,7 +141,7 @@ where
     run_with_subscription(boot, update, view, |_| Subscription::none())
 }
 
-/// Run an iced application with a state-derived subscription and native title.
+/// Run a low-level iced application with a state-derived subscription.
 pub fn run_with_subscription<State, Message, Boot, Update, View, SubscriptionFn>(
     boot: Boot,
     update: Update,
@@ -135,9 +156,8 @@ where
     View: for<'a> Fn(&'a State) -> Element<'a, Message> + 'static,
     SubscriptionFn: Fn(&State) -> Subscription<Message> + 'static,
 {
-    let title = window_title();
     iced::application(boot, update, view)
-        .title(move |_: &State| title.clone())
+        .title("Sundae")
         .subscription(subscription)
         .run()
 }

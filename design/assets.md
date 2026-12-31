@@ -1,5 +1,8 @@
 # Assets
 
+
+> **Note (current implementation):** the manifest/manifest-validation/embedded-bytes design below is superseded by D67. `asset!` now emits a metadata-only descriptor; native resolves it relative to the working directory, web resolves it to a URL under the serving root (fetched into an in-memory image handle on wasm), and `sundae bundle` copies `<app_root>/assets` into `<out>/assets`. See the README and `crates/sundae-core/src/asset.rs`.
+
 Sundae gives application code one logical way to refer to a file. The target decides how that file
 is delivered: embedded in the native executable or served by URL from the web build. Pages and
 views do not branch on the target to choose a delivery mechanism.

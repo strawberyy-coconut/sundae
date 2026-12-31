@@ -61,11 +61,7 @@ pub fn subscriptions(_layout: &Shell) -> Subscription<Message> {
     Subscription::none()
 }
 
-pub fn view<M>(
-    layout: &Shell,
-    notebook: notebook::View<'_>,
-    outlet: View<M>,
-) -> View<M>
+pub fn view<M>(layout: &Shell, notebook: notebook::View<'_>, outlet: View<M>) -> View<M>
 where
     M: From<Message> + Clone + 'static,
 {
@@ -80,7 +76,9 @@ where
     let nav_about: View<M> = button(text("About"))
         .on_press(M::from(Message::About))
         .into();
-    let navigation: View<M> = row([nav_overview, nav_library, nav_about]).spacing(8).into();
+    let navigation: View<M> = row([nav_overview, nav_library, nav_about])
+        .spacing(8)
+        .into();
 
     let status: View<M> = text(format!(
         "{} notes · {} pinned",

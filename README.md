@@ -1,33 +1,51 @@
 # Sundae
 
-Sundae is a metaframework for [iced](https://github.com/iced-rs/iced): typed pages and layouts, an
-explicit route tree, app-owned shared state, logical assets, build hooks, and delivery targets for
-native and web.
+Sundae is an Elm-style routing and state layer for [iced](https://github.com/iced-rs/iced):
+typed pages and layouts, an explicit route tree, app-owned shared state, history drivers, and
+self-contained native/web bundle targets.
 
 Sundae is in early implementation. The design lives in [`design/`](design/README.md); implementation
-follows the [roadmap](design/roadmap.md), one tested milestone at a time.
+follows the [roadmap](design/roadmap.md).
 
 ## Workspace
 
 | Crate | Role |
 |---|---|
-| [`sundae`](crates/sundae) | Public facade and prelude-level re-exports: runtime types, routing types, `routes!` (including generated `App` runtime, view/outlet glue, subscriptions, full init effects, and Driver integration when `shared`/`domain` configuration is declared), owned `View`/`Element` aliases, and the re-exported iced `widget` module |
-| [`sundae-macros`](crates/sundae-macros) | Procedural macros: `routes!` route-table validation/code generation (topology, wrappers, and the headless `App` runtime with shared/domain configuration) and `asset!` logical asset declarations with metadata, hashing, and compile-time diagnostics |
-| [`sundae-build`](crates/sundae-build) | `sundae.toml` hook validation, input/output DAG planning, argv/shell execution with process-group cleanup, stamps/manifests, the pre-compile hook + asset manifest stage, and verified asset copying |
-| [`sundae-target`](crates/sundae-target) | `Target` contract, opaque `TargetOptions` configuration forwarding, `BuildCtx`/`DevCtx` toolbox (hooks, Cargo builder, asset pipeline, logger, watcher/debounce, reload bus), and `Artifacts`/`DevSession` types |
-| [`sundae-vanilla-target`](crates/sundae-targets/vanilla) | Native desktop target: host Cargo build/layout, embedded assets, hook + asset-manifest ordering, runnable artifacts, target-owned configuration deserialization/validation, `NativeDriver`, iced window hosting (`run`/`run_with_subscription`/`run_app`), cross-platform process-tree cleanup, and `NativeSupervisor` watch/rebuild/restart development loop |
-| [`sundae-web-target`](crates/sundae-targets/web) | Web target: wasm32 compilation, asset manifest/copy, atomic static distribution assembly with wasm-bindgen JS glue staging and bootstrap, `WebDriver` browser history boundary with a wasm `BrowserWindowBackend`, iced WebGL canvas hosting (`run`/`run_with_subscription`/`run_app`) verified in Chromium, and localhost `DevServer` with unhashed asset fallback and reload endpoint |
-| [`sundae-cli`](crates/sundae-cli) | The `sundae` command and orchestration library: `new` runnable starter generation (`vanilla`, `vanilla-web`) over the generated runtime, plain iced widgets, and iced desktop/browser hosts, `build`/`dev` coordination over a target registry with `sundae-target-<name>` discovery, raw target-config forwarding with target-side validation before Cargo, and generated-project integration tests |
-| [`sundae-routing`](crates/sundae-routing) | Restricted path grammar, normalization, `PathTail`, reverse routing, matchit probe and runtime router wrapper |
-| [`sundae-core`](crates/sundae-core) | Pure route-tree model, route chains and transition planning, instance liveness and stale-delivery rejection, commands and turn ordering, the history `Driver`, borrowed extractor/handler adapters (`Path`, `Query`, `RouteInfo`, `Scope`), and guard resolution with the bounded redirect loop |
+| [`sundae`](crates/sundae) | Public facade: runtime/router types, `routes!` and `asset!` macros, `View`/`Element` aliases, the `widget` re-export, and `sundae::image` for logical assets |
+| [`sundae-core`](crates/sundae-core) | Logical runtime: route-tree model, layout/page instances and transitions, commands and turn ordering, history `Driver` boundary, extractors/guards, and the metadata-only `Asset` descriptor with `AssetStrategy`/`Assets` |
+| [`sundae-macros`](crates/sundae-macros) | Procedural macros: `routes!` validation and generated app runtime glue; `asset!` descriptor expansion with compile-time metadata |
+| [`sundae-routing`](crates/sundae-routing) | Restricted path grammar, normalization, `PathTail`, reverse routing, and the matchit-backed router |
+| [`sundae-target`](crates/sundae-target) | Target contract only: `Target::bundle`, `BundleRequest`, `BundleArtifacts`, `Logger`, profiles, and compile-target validation |
+| [`sundae-vanilla-target`](crates/sundae-vanilla-target) | Native target: `NativeDriver`, iced window hosting (`run_app(WindowConfig)`), cwd asset strategy, and `bundle()` (executable + `assets/` output folder) |
+| [`sundae-web-target`](crates/sundae-web-target) | Web target: `WebDriver`/browser history, wasm iced hosting, URL asset strategy, and `WebBuild` (wasm + wasm-bindgen staging + static bundle folder with `assets/`) |
+| [`sundae-cli`](crates/sundae-cli) | Target-agnostic bundle tool: library (`TargetRegistry::register`, `execute`, `run_and_print`) and thin `sundae` binary registering the built-in targets |
 
-Crates are added to the workspace as milestones need them. `sundae-core` does not depend on a target
-crate, and `sundae-routing` stays independent of iced so the route macro and runtime share the same
-path rules.
+Rules enforced by [`scripts/check-deps.sh`](scripts/check-deps.sh):
 
-## Examples
+- `sundae-core` never depends on targets, the CLI, macros, or renderers.
+- Targets are self-contained: they depend on the contract and core, never on the CLI, the facade, or
+  each other.
+- Every generic `sundae-cli` library module is target-free; only `src/main.rs` registers the built-in
+  targets. The CLI is a tool, not a runner: it has no dev server, watcher, reload, or session loop.
+- Targets are configured with typed Rust builders (`WindowConfig`, `WebBuild`), never a config file.
 
-- [`examples/field-notes`](examples/field-notes) — standalone native + web app with shared domain state, layout navigation, typed path capture, and owner-scoped commands.
+## Assets
+
+`asset!("/assets/logo.png")` produces a compile-time descriptor (source path, origin, media type,
+SHA-256 hash, image dimensions) with no embedded bytes. Pages request the `Assets` extractor and call
+`sundae::image(&assets, &LOGO)`:
+
+- native resolves `assets/logo.png` relative to the working directory and loads it from disk;
+- web resolves `/assets/logo.png` under the serving root and fetches it into an in-memory image
+  handle.
+
+`sundae bundle` copies the app's `assets/` directory into the output folder beside the executable
+(native) or `index.html` (web), so running or serving from the bundle folder works unchanged.
+
+## Example
+
+- [`examples/field-notes`](examples/field-notes) — standalone native + web app with shared domain
+  state, layout navigation, typed path capture, owner-scoped commands, and a logical logo asset.
 
 ## Development
 
@@ -37,8 +55,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ./scripts/check-deps.sh
 
-# Optional browser smoke tooling: chromium, chromedriver, wasm-bindgen, python3
-python3 scripts/browser-smoke.py --starter-dist dist/web
+# Native app (run from the example directory so cwd assets resolve)
+cd examples/field-notes && cargo run
+# Headless route check
+cargo run --manifest-path examples/field-notes/Cargo.toml -- --headless /notes/2
+
+# Bundles (output folders contain the app + assets/)
+cargo run -p sundae-cli --bin sundae -- bundle --target vanilla \
+  --manifest-path examples/field-notes/Cargo.toml
+cargo run -p sundae-cli --bin sundae -- bundle --target web \
+  --manifest-path examples/field-notes/Cargo.toml
 ```
 
 ## License

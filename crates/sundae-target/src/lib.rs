@@ -1,34 +1,20 @@
-//! Sundae's target contract and build/dev toolbox.
+//! Sundae's target contract.
 //!
-//! A target owns delivery: compilation flags, asset strategy, artifact layout,
-//! development server or process supervision, and run instructions. Built-in
-//! and third-party targets implement the same [`Target`] trait using the
-//! toolbox in [`BuildCtx`] and [`DevCtx`].
+//! A target owns delivery: compiling an application and producing an output
+//! folder that contains the runnable or static artifacts plus the assets needed
+//! at runtime. Targets are self-contained libraries; the CLI is a tool that
+//! calls them through this small contract, and never knows a concrete target.
 
 #![forbid(unsafe_code)]
 
-mod assets;
-mod cargo;
-mod config;
-mod context;
 mod error;
-pub mod external;
-mod observe;
+mod logger;
 mod profile;
 mod target;
 mod types;
 
-pub use assets::{AssetManifest, AssetManifestEntry, AssetPipeline, hash_hex};
-pub use cargo::CargoCommand;
-pub use config::{ConfigError, TargetOptions};
-pub use context::{BuildCtx, DevCtx};
 pub use error::TargetError;
-pub use observe::{
-    CaptureLogger, Debouncer, DirectoryWatcher, LogLevel, LogRecord, Logger, ReloadBus,
-    ReloadSubscription,
-};
+pub use logger::{CaptureLogger, Logger};
 pub use profile::Profile;
-pub use target::{Target, ValidationError, validate_compile_target, validate_target};
-pub use types::{
-    Artifacts, BuildRequest, CompileTargetRequirement, DevSession, RunCommand, default_host_triple,
-};
+pub use target::{Target, validate_compile_target};
+pub use types::{BundleArtifacts, BundleRequest, CompileTargetRequirement, default_host_triple};
