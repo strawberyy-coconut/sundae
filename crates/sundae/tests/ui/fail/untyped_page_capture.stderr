@@ -1,4 +1,4 @@
-error: capture `slug` in `/posts/{slug}` must be typed in `params { slug: Type }`
+error: capture `slug` in `/posts/{slug}` must be typed as `(slug: Type)`
  --> tests/ui/fail/untyped_page_capture.rs:4:5
   |
 4 |     "/posts/{slug}" => posts::Page,

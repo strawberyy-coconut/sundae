@@ -1,5 +1,5 @@
 error: capture `id` is declared more than once in this path
  --> tests/ui/fail/duplicate_capture_names.rs:5:9
   |
-5 |         "/posts/{id}" params { id: u32 } => posts::Page,
+5 |         "/posts/{id}" (id: u32) => posts::Page,
   |         ^^^^^^^^^^^^^

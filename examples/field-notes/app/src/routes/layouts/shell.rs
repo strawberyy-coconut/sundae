@@ -1,7 +1,9 @@
 //! The root layout.
 
 use sundae::widget::{button, column, container, row, text};
-use sundae::{Cmd, LayoutOwner, Length, Subscription, View};
+use sundae::{LayoutOwner, Length, Subscription, View};
+
+use crate::routes::Cmd;
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;

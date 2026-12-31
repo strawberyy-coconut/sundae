@@ -1,11 +1,11 @@
-//! Integration tests for the runtime glue generated when `routes!` declares
-//! app shared state, domains, and layout/page lifecycle modules.
+//! Integration tests for the runtime glue generated when `routes!` declares a
+//! root state scope and layout/page lifecycle modules.
 
 use std::fmt;
 
 use serde::Deserialize;
 use sundae::{
-    Cmd, History, HistoryAction, MemoryHistory, Path, PathTail, Query, RouteInfo, Scope, Task,
+    History, HistoryAction, MemoryHistory, Path, PathTail, Query, RouteInfo, Scope, Task,
     UpstreamTarget, run_turn,
 };
 
@@ -29,7 +29,7 @@ mod app {
     #![allow(dead_code)]
 
     use super::{SearchQuery, UserId};
-    use sundae::{Path, PathTail, Scope};
+    use sundae::{Guard, Path, PathTail, Scope};
 
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Shared {
@@ -37,7 +37,8 @@ mod app {
     }
 
     pub mod session {
-        use sundae::{Cmd, Extractor, FromRef, HasShared};
+        use super::Cmd;
+        use sundae::{Extractor, FromRef, HasShared};
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct State {
@@ -94,8 +95,31 @@ mod app {
         }
     }
 
+    pub mod state {
+        use super::{Cmd, Shared};
+
+        pub type State = Shared;
+
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        pub enum Message {
+            Session(super::session::Message),
+        }
+
+        pub fn update(state: &mut State, message: Message) -> Cmd<Message> {
+            match message {
+                Message::Session(message) => super::session::update(&mut state.session, message)
+                    .map_message(Message::Session),
+            }
+        }
+
+        pub fn subscriptions(state: &State) -> sundae::Subscription<Message> {
+            super::session::subscriptions(&state.session).map(Message::Session)
+        }
+    }
+
     pub mod shell {
-        use sundae::{Cmd, LayoutOwner};
+        use super::Cmd;
+        use sundae::LayoutOwner;
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Shell {
@@ -183,7 +207,8 @@ mod app {
     }
 
     pub mod users {
-        use sundae::{Cmd, LayoutOwner, View};
+        use super::Cmd;
+        use sundae::{LayoutOwner, View};
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Layout {
@@ -272,7 +297,7 @@ mod app {
     }
 
     pub mod home {
-        use sundae::Cmd;
+        use super::Cmd;
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page {
@@ -309,7 +334,9 @@ mod app {
                 Message::Back => Cmd::back(),
                 Message::Forward => Cmd::forward(),
                 Message::SignInAndOpenAdmin => Cmd::batch([
-                    Cmd::send(super::session::Message::SignIn(9)),
+                    Cmd::send(super::state::Message::Session(
+                        super::session::Message::SignIn(9),
+                    )),
                     Cmd::push(super::Route::AdminPage),
                 ]),
                 Message::OpenPosts { id } => Cmd::push(super::Route::UserPostsPage { id }),
@@ -346,7 +373,7 @@ mod app {
     }
 
     pub mod admin {
-        use sundae::Cmd;
+        use super::Cmd;
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page;
@@ -383,7 +410,7 @@ mod app {
     }
 
     pub mod login {
-        use sundae::Cmd;
+        use super::Cmd;
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Page {
@@ -432,7 +459,8 @@ mod app {
     }
 
     pub mod user_posts {
-        use sundae::{Cmd, Path, Query, RouteInfo, Scope};
+        use super::Cmd;
+        use sundae::{Path, Query, RouteInfo, Scope};
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Page {
@@ -550,7 +578,8 @@ mod app {
     }
 
     pub mod init_page {
-        use sundae::{Cmd, Task, View};
+        use super::Cmd;
+        use sundae::{Task, View};
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page;
@@ -564,7 +593,9 @@ mod app {
             (
                 Page,
                 Cmd::batch([
-                    Cmd::send(super::session::Message::SignIn(42)),
+                    Cmd::send(super::state::Message::Session(
+                        super::session::Message::SignIn(42),
+                    )),
                     Cmd::push(super::Route::UserPostsPage {
                         id: super::UserId(42),
                     }),
@@ -589,7 +620,7 @@ mod app {
     }
 
     pub mod denied {
-        use sundae::Cmd;
+        use super::Cmd;
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page;
@@ -618,7 +649,7 @@ mod app {
     }
 
     pub mod loops {
-        use sundae::Cmd;
+        use super::Cmd;
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page;
@@ -647,7 +678,8 @@ mod app {
     }
 
     pub mod files {
-        use sundae::{Cmd, PathTail};
+        use super::Cmd;
+        use sundae::PathTail;
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Page {
@@ -682,7 +714,7 @@ mod app {
         }
     }
 
-    pub fn require_signed_in(session: session::View<'_>) -> Guard {
+    pub fn require_signed_in(session: session::View<'_>) -> Guard<super::Route> {
         if session.is_signed_in() {
             Guard::Allow
         } else {
@@ -690,15 +722,18 @@ mod app {
         }
     }
 
-    pub fn deny() -> Guard {
+    pub fn deny() -> Guard<super::Route> {
         Guard::NotFound
     }
 
-    pub fn always_redirect() -> Guard {
+    pub fn always_redirect() -> Guard<super::Route> {
         Guard::Redirect(Route::LoopsPage)
     }
 
-    pub fn require_self(session: session::View<'_>, id: super::Path<super::UserId>) -> Guard {
+    pub fn require_self(
+        session: session::View<'_>,
+        id: super::Path<super::UserId>,
+    ) -> Guard<super::Route> {
         if session.user() == Some(id.get().0) {
             Guard::Allow
         } else {
@@ -707,50 +742,45 @@ mod app {
     }
 
     sundae::routes! {
-        shared = super::Shared;
-        domain session = session;
-
-        layout shell::Shell {
-            "/" => home::Page,
-            scope "/admin" [guard = require_signed_in] {
-                "/" => admin::Page,
-            }
-            "/login" => login::Page,
-            scope "/users/{id}" params { id: super::UserId } {
-                layout users::Layout {
-                    "/posts" [guard = require_self] => user_posts::Page,
+        root state {
+            layout shell::Shell {
+                "/" => home::Page,
+                "/admin" [guard = require_signed_in] {
+                    "/" => admin::Page,
                 }
+                "/login" => login::Page,
+                "/users/{id}" (id: super::UserId) {
+                    layout users::Layout {
+                        "/posts" [guard = require_self] => user_posts::Page,
+                    }
+                }
+                "/files/{*rest}" => files::Page,
+                "/init-effects" => init_page::Page,
+                "/denied" [guard = deny] => denied::Page,
+                "/loop" [guard = always_redirect] => loops::Page,
             }
-            "/files/{*rest}" => files::Page,
-            "/init-effects" => init_page::Page,
-            "/denied" [guard = deny] => denied::Page,
-            "/loop" [guard = always_redirect] => loops::Page,
         }
     }
 }
 
+use app::__sundae::{AppUpstream, RootMessage, ShellNodeMessage, UsersLayoutNodeMessage};
 use app::{
-    App, AppMessage, AppUpstream, RootMessage, Route, Shared, SharedMessage, ShellNodeMessage,
-    ShellOutletMessage, UsersLayoutNodeMessage, UsersLayoutOutletMessage, admin, denied, files,
-    home, login, loops, session, shell, user_posts, users,
+    App, AppMessage, Route, Shared, admin, denied, files, home, login, loops, session, shell,
+    state, user_posts, users,
 };
 
 fn message_route() -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::HomePage(
-        home::Message::Clicked,
-    )))
+    RootMessage::Shell(ShellNodeMessage::HomePage(home::Message::Clicked))
 }
 
 fn open_admin_message() -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::HomePage(
+    RootMessage::Shell(ShellNodeMessage::HomePage(
         home::Message::SignInAndOpenAdmin,
-    )))
+    ))
 }
 
 fn open_admin_without_signin_message() -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::HomePage(
-        home::Message::OpenAdmin,
-    )))
+    RootMessage::Shell(ShellNodeMessage::HomePage(home::Message::OpenAdmin))
 }
 
 fn back_message() -> RootMessage {
@@ -758,33 +788,29 @@ fn back_message() -> RootMessage {
 }
 
 fn forward_message() -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::HomePage(
-        home::Message::Forward,
-    )))
+    RootMessage::Shell(ShellNodeMessage::HomePage(home::Message::Forward))
 }
 
 fn open_posts_message(id: u64) -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::HomePage(
-        home::Message::OpenPosts { id: UserId(id) },
-    )))
+    RootMessage::Shell(ShellNodeMessage::HomePage(home::Message::OpenPosts {
+        id: UserId(id),
+    }))
 }
 
 fn open_files_message() -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::HomePage(
-        home::Message::OpenFiles,
-    )))
+    RootMessage::Shell(ShellNodeMessage::HomePage(home::Message::OpenFiles))
 }
 
 fn posts_message(message: user_posts::Message) -> RootMessage {
-    RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::UsersLayout(
-        UsersLayoutNodeMessage::Outlet(UsersLayoutOutletMessage::UserPostsPage(message)),
-    )))
+    RootMessage::Shell(ShellNodeMessage::UsersLayout(
+        UsersLayoutNodeMessage::UserPostsPage(message),
+    ))
 }
 
 #[test]
 fn generated_app_mounts_layouts_pages_and_resolves_extractors() {
     let mut app = App::new(Shared::default());
-    app.update(SharedMessage::Session(session::Message::SignIn(7)))
+    app.update(state::Message::Session(session::Message::SignIn(7)))
         .unwrap();
     app.visit("/users/7/posts?tab=posts&page=2#top").unwrap();
 
@@ -817,7 +843,7 @@ fn generated_app_mounts_layouts_pages_and_resolves_extractors() {
     assert_eq!(app.page_user_posts_page().unwrap().label, page_label);
 
     // Capture change remounts the user layout and the page, keeping shell.
-    app.update(SharedMessage::Session(session::Message::SignIn(8)))
+    app.update(state::Message::Session(session::Message::SignIn(8)))
         .unwrap();
     app.visit("/users/8/posts").unwrap();
     assert_eq!(app.layout_ids().len(), 2);
@@ -881,8 +907,8 @@ fn generated_app_runs_turns_drains_upstream_and_resolves_navigation_after_state_
     app.visit("/").unwrap();
     app.update(message_route()).unwrap();
     assert_eq!(app.page_home_page().unwrap().clicks, 2);
-    app.update(RootMessage::Shell(ShellNodeMessage::Outlet(
-        ShellOutletMessage::HomePage(home::Message::Clicked),
+    app.update(RootMessage::Shell(ShellNodeMessage::HomePage(
+        home::Message::Clicked,
     )))
     .unwrap();
     assert_eq!(app.page_home_page().unwrap().clicks, 4);
@@ -893,7 +919,7 @@ fn generated_app_lifts_layout_and_domain_upstream_messages() {
     let mut app = App::new(Shared::default());
     app.visit("/").unwrap();
     let effects = app
-        .update(SharedMessage::Session(session::Message::SignIn(11)))
+        .update(state::Message::Session(session::Message::SignIn(11)))
         .unwrap();
     assert_eq!(effects.tasks().units(), 0);
     assert_eq!(app.shared.session.user, Some(11));
@@ -925,7 +951,7 @@ fn generated_app_lifts_layout_and_domain_upstream_messages() {
 fn generated_app_handles_path_tail_and_navigation_from_page_commands() {
     let mut app = App::new(Shared::default());
     app.visit("/").unwrap();
-    app.update(SharedMessage::Session(session::Message::SignIn(5)))
+    app.update(state::Message::Session(session::Message::SignIn(5)))
         .unwrap();
 
     app.update(open_posts_message(5)).unwrap();
@@ -953,13 +979,13 @@ fn generated_app_handles_path_tail_and_navigation_from_page_commands() {
 }
 
 #[test]
-fn generated_upstream_order_puts_innermost_layout_before_shared_domains() {
+fn generated_upstream_order_puts_innermost_layout_before_shared_scope() {
     assert!(
         AppUpstream::UsersLayout(users::Message::Refresh).target_rank()
             > AppUpstream::Shell(shell::Message::SetBanner("x".to_owned())).target_rank()
     );
     assert_eq!(
-        AppUpstream::Session(session::Message::SignOut).target_rank(),
+        AppUpstream::Shared(state::Message::Session(session::Message::SignOut)).target_rank(),
         0
     );
     assert_eq!(
@@ -967,15 +993,15 @@ fn generated_upstream_order_puts_innermost_layout_before_shared_domains() {
         "users::Layout"
     );
     assert_eq!(
-        AppUpstream::Session(session::Message::SignOut).target_name(),
-        "session"
+        AppUpstream::Shared(state::Message::Session(session::Message::SignOut)).target_name(),
+        "state"
     );
     let lifted: AppUpstream = users::Message::Refresh.into();
     assert_eq!(lifted, AppUpstream::UsersLayout(users::Message::Refresh));
-    let from_shared: AppUpstream = session::Message::SignIn(1).into();
+    let from_shared: AppUpstream = state::Message::Session(session::Message::SignIn(1)).into();
     assert_eq!(
         from_shared,
-        AppUpstream::Session(session::Message::SignIn(1))
+        AppUpstream::Shared(state::Message::Session(session::Message::SignIn(1)))
     );
 }
 
@@ -996,7 +1022,7 @@ fn generated_app_reports_task_units_from_init_and_supports_run_turn() {
 fn assert_generated_surface_names() {
     let _ = std::any::type_name::<App>();
     let _ = std::any::type_name::<AppMessage>();
-    let _ = std::any::type_name::<SharedMessage>();
+    let _ = std::any::type_name::<state::Message>();
     let _ = std::any::type_name::<RootMessage>();
     let _ = std::any::type_name::<Route>();
     let _: fn(&Shared) = |shared| {
@@ -1005,8 +1031,8 @@ fn assert_generated_surface_names() {
     let _: Option<Query<SearchQuery>> = None;
     let _: Option<RouteInfo<'static>> = None;
     let _: Option<Scope<'static, shell::Shell>> = None;
-    let _: Option<app::Guard> = None;
-    let _: Option<Cmd<AppMessage>> = None;
+    let _: Option<sundae::Guard<Route>> = None;
+    let _: Option<app::Cmd<AppMessage>> = None;
     let _: Option<Task<AppMessage>> = None;
     let _: Option<fn(Path<u64>)> = None;
     let _: Option<fn(login::Message)> = None;
@@ -1020,13 +1046,30 @@ fn assert_generated_surface_names() {
 mod bare {
     #![allow(dead_code)]
 
+    pub mod state {
+        use super::Cmd;
+
+        pub type State = super::Shared;
+
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        pub enum Message {}
+
+        pub fn update(_state: &mut State, message: Message) -> Cmd<Message> {
+            match message {}
+        }
+
+        pub fn subscriptions(_state: &State) -> sundae::Subscription<Message> {
+            sundae::Subscription::none()
+        }
+    }
+
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Shared {
         pub title: String,
     }
 
     pub mod home {
-        use sundae::Cmd;
+        use super::Cmd;
 
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub struct Page {
@@ -1057,7 +1100,8 @@ mod bare {
     }
 
     pub mod teams {
-        use sundae::{Cmd, Path, RouteInfo};
+        use super::Cmd;
+        use sundae::{Path, RouteInfo};
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Page {
@@ -1143,10 +1187,11 @@ mod bare {
     }
 
     sundae::routes! {
-        shared = Shared;
-        "/" => home::Page,
-        scope "/teams/{team}" params { team: String } {
-            "/{member}" params { member: u64 } => teams::Page,
+        root state {
+            "/" => home::Page,
+            "/teams/{team}" (team: String) {
+                "/{member}" (member: u64) => teams::Page,
+            }
         }
     }
 
@@ -1156,7 +1201,7 @@ mod bare {
         });
         app.visit("/").unwrap();
         assert!(app.view().is_some());
-        app.update(RootMessage::HomePage(home::Message::Clicked))
+        app.update(__sundae::RootMessage::HomePage(home::Message::Clicked))
             .unwrap();
         assert_eq!(app.page_home_page().unwrap().clicks, 1);
         app.visit("/teams/core/42").unwrap();
@@ -1181,7 +1226,7 @@ fn generated_app_flushes_resolved_history_actions_and_handles_back_forward_event
 
     app.update_with_history(
         &mut history,
-        SharedMessage::Session(session::Message::SignIn(7)),
+        state::Message::Session(session::Message::SignIn(7)),
     )
     .unwrap();
     assert!(app.pending_history_action().is_none());
@@ -1232,7 +1277,7 @@ fn generated_app_replaces_history_for_guard_redirects_and_exposes_pending_action
     // A plain update records the action for an explicit flush.
     app.update_with_history(
         &mut history,
-        SharedMessage::Session(session::Message::SignIn(3)),
+        state::Message::Session(session::Message::SignIn(3)),
     )
     .unwrap();
     app.visit("/").unwrap();
@@ -1265,7 +1310,7 @@ fn generated_app_navigate_activates_links_through_guards_before_updating_history
 
     app.update_with_history(
         &mut history,
-        SharedMessage::Session(session::Message::SignIn(7)),
+        state::Message::Session(session::Message::SignIn(7)),
     )
     .unwrap();
     app.navigate(&mut history, "/users/7/posts?tab=posts#top")

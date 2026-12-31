@@ -4,16 +4,18 @@ fn main() {}
 pub struct Shared;
 
 pub mod shell {
+
+    use super::Cmd;
     pub struct Shell;
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub enum Message {
         Noop,
     }
-    pub fn init() -> (Shell, sundae::Cmd<Message>) {
-        (Shell, sundae::Cmd::none())
+    pub fn init() -> (Shell, Cmd<Message>) {
+        (Shell, Cmd::none())
     }
-    pub fn update(_state: &mut Shell, _message: Message) -> sundae::Cmd<Message> {
-        sundae::Cmd::none()
+    pub fn update(_state: &mut Shell, _message: Message) -> Cmd<Message> {
+        Cmd::none()
     }
     pub fn view<'a, M>(_state: &'a Shell, outlet: sundae::Element<'a, M>) -> sundae::Element<'a, M>
     where
@@ -27,16 +29,18 @@ pub mod shell {
 }
 
 pub mod home {
+
+    use super::Cmd;
     pub struct Page;
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub enum Message {
         Noop,
     }
-    pub fn init() -> (Page, sundae::Cmd<Message>) {
-        (Page, sundae::Cmd::none())
+    pub fn init() -> (Page, Cmd<Message>) {
+        (Page, Cmd::none())
     }
-    pub fn update(_state: &mut Page, _message: Message) -> sundae::Cmd<Message> {
-        sundae::Cmd::none()
+    pub fn update(_state: &mut Page, _message: Message) -> Cmd<Message> {
+        Cmd::none()
     }
     pub fn view<'a>(_state: &'a Page) -> sundae::Element<'a, Message> {
         sundae::widget::text("home").into()
@@ -47,7 +51,6 @@ pub mod home {
 }
 
 sundae::routes! {
-    shared = Shared;
     layout shell::Shell {
         "/" => home::Page,
     }

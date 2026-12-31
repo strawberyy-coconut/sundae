@@ -1,5 +1,5 @@
 error: unsupported path segment `img-{id}.png`; use static text, `{name}`, or a trailing `{*rest}`
  --> tests/ui/fail/invalid_capture_syntax.rs:4:5
   |
-4 |     "/images/img-{id}.png" params { id: u32 } => images::Page,
+4 |     "/images/img-{id}.png" (id: u32) => images::Page,
   |     ^^^^^^^^^^^^^^^^^^^^^^

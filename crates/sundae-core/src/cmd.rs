@@ -17,21 +17,6 @@ pub trait UpstreamTarget {
     fn target_name(&self) -> &'static str;
 }
 
-/// A message type belonging to one owner, linked to its app-specific effects.
-///
-/// `Cmd<M>` needs to carry upstream messages and typed navigation without
-/// knowing the application's generated upstream or route types. This trait
-/// supplies both as associated types, so dispatch remains a closed, typed
-/// enum rather than a runtime lookup or `Box<dyn Any>`.
-pub trait OwnerMessage: MaybeSend + 'static {
-    /// The closed set of messages this owner may send to ancestors or shared
-    /// state. Generated upstream enums implement [`UpstreamTarget`].
-    type Upstream: UpstreamTarget;
-
-    /// The generated route value used by navigation intents.
-    type Route: PartialEq + 'static;
-}
-
 /// A navigation intent carried by a command.
 ///
 /// Routes are generated values; `Back` and `Forward` ask the history implementation to
@@ -211,30 +196,31 @@ impl<R: PartialEq> NavAccumulator<R> {
 }
 
 /// The three channels of a command when consumed by a runtime.
-pub type CommandParts<M> = (
-    Task<M>,
-    Vec<<M as OwnerMessage>::Upstream>,
-    Option<Nav<<M as OwnerMessage>::Route>>,
-);
+pub type CommandParts<M, U, R> = (Task<M>, Vec<U>, Option<Nav<R>>);
 
 /// The work returned by an owner's `init` or `update`.
 ///
 /// A command carries three distinct channels:
 ///
 /// - own tasks, whose results return to the owner as its own message type;
-/// - upstream messages, addressed to ancestor layouts or app shared state;
+/// - upstream messages, addressed to ancestor layouts or the root state scope;
 /// - at most one navigation intent.
+///
+/// The effect types (`U` for upstream messages, `R` for routes) are explicit so
+/// any message type can return a command without a per-message trait impl.
+/// Generated route tables export a concrete `Cmd<M>` alias fixing the app's
+/// upstream and route types.
 ///
 /// All channels are values. Tasks start only after the synchronous state
 /// transition, ancestor wave drain, and navigation resolution have completed.
 #[must_use = "a Cmd must be returned to the runtime to take effect"]
-pub struct Cmd<M: OwnerMessage> {
+pub struct Cmd<M, U = (), R = ()> {
     tasks: Task<M>,
-    upstream: Vec<M::Upstream>,
-    navigation: Option<Nav<M::Route>>,
+    upstream: Vec<U>,
+    navigation: Option<Nav<R>>,
 }
 
-impl<M: OwnerMessage> Cmd<M> {
+impl<M: 'static, U, R> Cmd<M, U, R> {
     /// A command with no effects.
     pub fn none() -> Self {
         Self {
@@ -253,14 +239,15 @@ impl<M: OwnerMessage> Cmd<M> {
         }
     }
 
-    /// A command that sends one upstream message to an ancestor or shared owner.
+    /// A command that sends one upstream message to an ancestor layout or the
+    /// root state scope.
     ///
-    /// The target owner is encoded by the generated `M::Upstream` enum; `From`
-    /// is implemented only for reachable owners, so an invalid target fails at
+    /// The target owner is encoded by the app's upstream enum; `From` is
+    /// implemented only for reachable owners, so an invalid target fails at
     /// compile time.
-    pub fn send<U>(message: U) -> Self
+    pub fn send<T>(message: T) -> Self
     where
-        M::Upstream: From<U>,
+        U: From<T>,
     {
         Self {
             tasks: Task::none(),
@@ -270,12 +257,12 @@ impl<M: OwnerMessage> Cmd<M> {
     }
 
     /// An alias for [`Cmd::push`] using the typed route value.
-    pub fn navigate(route: M::Route) -> Self {
+    pub fn navigate(route: R) -> Self {
         Self::push(route)
     }
 
     /// A command requesting a new history entry for `route`.
-    pub fn push(route: M::Route) -> Self {
+    pub fn push(route: R) -> Self {
         Self {
             tasks: Task::none(),
             upstream: Vec::new(),
@@ -284,7 +271,7 @@ impl<M: OwnerMessage> Cmd<M> {
     }
 
     /// A command requesting replacement of the current history entry.
-    pub fn replace(route: M::Route) -> Self {
+    pub fn replace(route: R) -> Self {
         Self {
             tasks: Task::none(),
             upstream: Vec::new(),
@@ -317,7 +304,7 @@ impl<M: OwnerMessage> Cmd<M> {
     }
 
     /// Add another upstream message to this command.
-    pub fn with_upstream(mut self, upstream: M::Upstream) -> Self {
+    pub fn with_upstream(mut self, upstream: U) -> Self {
         self.upstream.push(upstream);
         self
     }
@@ -328,17 +315,17 @@ impl<M: OwnerMessage> Cmd<M> {
     }
 
     /// The upstream messages carried by this command.
-    pub fn upstream(&self) -> &[M::Upstream] {
+    pub fn upstream(&self) -> &[U] {
         &self.upstream
     }
 
     /// The navigation intent carried by this command, if any.
-    pub fn navigation(&self) -> Option<&Nav<M::Route>> {
+    pub fn navigation(&self) -> Option<&Nav<R>> {
         self.navigation.as_ref()
     }
 
     /// Consume the command into its three channels.
-    pub fn into_parts(self) -> CommandParts<M> {
+    pub fn into_parts(self) -> CommandParts<M, U, R> {
         (self.tasks, self.upstream, self.navigation)
     }
 
@@ -347,13 +334,14 @@ impl<M: OwnerMessage> Cmd<M> {
     /// Tasks are batched in command order, upstream messages are appended in
     /// command order, and identical navigation intents are coalesced. A
     /// distinct second intent returns [`NavConflict`] carrying both intents.
-    pub fn try_batch<I>(commands: I) -> Result<Self, NavConflict<M::Route>>
+    pub fn try_batch<I>(commands: I) -> Result<Self, NavConflict<R>>
     where
+        R: PartialEq,
         I: IntoIterator<Item = Self>,
     {
         let mut tasks = Vec::new();
         let mut upstream = Vec::new();
-        let mut navigation: Option<Nav<M::Route>> = None;
+        let mut navigation: Option<Nav<R>> = None;
 
         for command in commands {
             let (task, more_upstream, intent) = command.into_parts();
@@ -398,6 +386,7 @@ impl<M: OwnerMessage> Cmd<M> {
     #[track_caller]
     pub fn batch<I>(commands: I) -> Self
     where
+        R: PartialEq,
         I: IntoIterator<Item = Self>,
     {
         Self::batch_with_policy(commands, ConflictPolicy::for_build())
@@ -405,11 +394,12 @@ impl<M: OwnerMessage> Cmd<M> {
 
     fn batch_with_policy<I>(commands: I, policy: ConflictPolicy) -> Self
     where
+        R: PartialEq,
         I: IntoIterator<Item = Self>,
     {
         let mut tasks = Vec::new();
         let mut upstream = Vec::new();
-        let mut navigation: Option<Nav<M::Route>> = None;
+        let mut navigation: Option<Nav<R>> = None;
 
         for command in commands {
             let (task, more_upstream, intent) = command.into_parts();
@@ -444,14 +434,12 @@ impl<M: OwnerMessage> Cmd<M> {
         }
     }
 
-    /// Convert an owner's command into a command at a wrapping owner that
-    /// shares the same upstream and route types.
-    ///
-    /// Only task result messages change; upstream messages and navigation
-    /// intents are preserved unchanged.
-    pub fn map_message<O>(self, message: impl FnMut(M) -> O + MaybeSend + 'static) -> Cmd<O>
+    /// Convert an owner's command into a command at a wrapping message type,
+    /// preserving upstream messages and navigation intents.
+    pub fn map_message<O>(self, message: impl FnMut(M) -> O + MaybeSend + 'static) -> Cmd<O, U, R>
     where
-        O: OwnerMessage<Upstream = M::Upstream, Route = M::Route>,
+        M: MaybeSend + 'static,
+        O: MaybeSend + 'static,
     {
         Cmd {
             tasks: self.tasks.map(message),
@@ -460,34 +448,33 @@ impl<M: OwnerMessage> Cmd<M> {
         }
     }
 
-    /// Convert an owner's command into a command at a wrapping message type
-    /// through `Into`, preserving upstream messages and navigation intents.
-    ///
-    /// Generated glue uses this to lift page, layout, and domain commands
-    /// into their wrapper enums without repeating a mapping closure per arm.
-    pub fn map_into<O>(self) -> Cmd<O>
+    /// Convert an owner's command through `Into` at a wrapping message type,
+    /// preserving upstream messages and navigation intents.
+    pub fn map_into<O>(self) -> Cmd<O, U, R>
     where
-        O: OwnerMessage<Upstream = M::Upstream, Route = M::Route>,
-        M: Into<O>,
+        M: Into<O> + MaybeSend + 'static,
+        O: MaybeSend + 'static,
     {
         self.map_message(Into::into)
     }
 
     /// Convert an owner's command into a command at a wrapping owner.
     ///
-    /// Generated glue uses this to lift a page, layout, or domain command into
-    /// the app-level message and upstream enums: own task results are mapped
-    /// with `message`, upstream messages with `upstream`, and navigation
-    /// intents with `navigation`.
-    pub fn map_owner<O: OwnerMessage>(
+    /// Task results are mapped with `message`, upstream messages with
+    /// `upstream`, and navigation intents with `navigation`.
+    pub fn map_owner<O, U2, R2>(
         self,
         message: impl FnMut(M) -> O + MaybeSend + 'static,
-        upstream: impl FnMut(M::Upstream) -> O::Upstream,
-        navigation: impl FnMut(Nav<M::Route>) -> Nav<O::Route>,
-    ) -> Cmd<O> {
+        mut upstream: impl FnMut(U) -> U2,
+        navigation: impl FnMut(Nav<R>) -> Nav<R2>,
+    ) -> Cmd<O, U2, R2>
+    where
+        M: MaybeSend + 'static,
+        O: MaybeSend + 'static,
+    {
         Cmd {
             tasks: self.tasks.map(message),
-            upstream: self.upstream.into_iter().map(upstream).collect(),
+            upstream: self.upstream.into_iter().map(&mut upstream).collect(),
             navigation: self.navigation.map(navigation),
         }
     }
@@ -522,20 +509,16 @@ mod tests {
         }
     }
 
-    struct Message;
-
-    impl OwnerMessage for Message {
-        type Upstream = Upstream;
-        type Route = Route;
-    }
+    type Message = ();
+    type TestCmd<T = Message> = Cmd<T, Upstream, Route>;
 
     #[test]
     fn batch_panics_on_conflict_under_panic_policy() {
         let result = catch_unwind(AssertUnwindSafe(|| {
-            Cmd::<Message>::batch_with_policy(
+            TestCmd::<Message>::batch_with_policy(
                 [
-                    Cmd::<Message>::push(Route::Home),
-                    Cmd::<Message>::replace(Route::Login),
+                    TestCmd::<Message>::push(Route::Home),
+                    TestCmd::<Message>::replace(Route::Login),
                 ],
                 ConflictPolicy::Panic,
             )
@@ -545,11 +528,11 @@ mod tests {
 
     #[test]
     fn batch_keeps_first_under_release_policy_and_merges_other_channels() {
-        let command = Cmd::<Message>::batch_with_policy(
+        let command = TestCmd::<Message>::batch_with_policy(
             [
-                Cmd::<Message>::push(Route::Home).with_task(Task::done(Message)),
-                Cmd::<Message>::replace(Route::Login).with_upstream(Upstream::Layout),
-                Cmd::<Message>::push(Route::Home),
+                TestCmd::<Message>::push(Route::Home).with_task(Task::done(())),
+                TestCmd::<Message>::replace(Route::Login).with_upstream(Upstream::Layout),
+                TestCmd::<Message>::push(Route::Home),
             ],
             ConflictPolicy::KeepFirst,
         );

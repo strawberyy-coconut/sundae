@@ -1,5 +1,5 @@
 fn main() {}
 
 sundae::routes! {
-    "/files/{*rest}" params { rest: String } => files::Page,
+    "/files/{*rest}" (rest: String) => files::Page,
 }

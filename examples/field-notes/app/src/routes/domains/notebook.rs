@@ -1,6 +1,8 @@
 //! The shared notebook domain.
 
-use sundae::{Cmd, Extractor, FromRef, HasShared, Subscription};
+use sundae::{Extractor, FromRef, HasShared, Subscription};
+
+use crate::routes::Cmd;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -115,13 +117,13 @@ impl<'a> View<'a> {
     }
 }
 
-impl<'a> FromRef<'a, crate::routes::Shared> for View<'a> {
-    fn from_ref(shared: &'a crate::routes::Shared) -> Self {
+impl<'a> FromRef<'a, crate::routes::state::State> for View<'a> {
+    fn from_ref(shared: &'a crate::routes::state::State) -> Self {
         Self(&shared.notebook)
     }
 }
 
-impl<'a, C: HasShared<Shared = crate::routes::Shared>> Extractor<'a, C> for View<'a> {
+impl<'a, C: HasShared<Shared = crate::routes::state::State>> Extractor<'a, C> for View<'a> {
     fn extract(context: &'a C) -> Self {
         Self::from_ref(context.shared())
     }

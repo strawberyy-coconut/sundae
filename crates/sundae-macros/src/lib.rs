@@ -11,9 +11,10 @@ use quote::quote;
 /// Declare an application's complete route table.
 ///
 /// The table is validated during macro expansion with the same path grammar
-/// and matchit router used at runtime. Expansion produces the closed `Route`
-/// value type, typed `Routes` matcher, reverse routing, instance chains,
-/// guard names, and closed layout/page message wrappers.
+/// and matchit router used at runtime. Expansion generates the closed `Route`
+/// value type, typed matcher, instance chains, guards, message wrappers, and
+/// the headless app runtime inside a hidden module, re-exporting only `Route`,
+/// `App`, `AppMessage`, and the concrete `Cmd` alias.
 #[proc_macro]
 pub fn routes(input: TokenStream) -> TokenStream {
     let input = TokenStream2::from(input);

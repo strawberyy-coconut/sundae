@@ -1,7 +1,7 @@
 fn main() {}
 
 sundae::routes! {
-    scope "/users/{id}" params { id: u32 } {
-        "/posts/{id}" params { id: u32 } => posts::Page,
+    "/users/{id}" (id: u32) {
+        "/posts/{id}" (id: u32) => posts::Page,
     }
 }

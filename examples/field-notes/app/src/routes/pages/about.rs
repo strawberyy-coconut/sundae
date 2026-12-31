@@ -1,7 +1,9 @@
 //! `/about` — static page.
 
 use sundae::widget::{button, column, container, text};
-use sundae::{Cmd, Subscription, View};
+use sundae::{Subscription, View};
+
+use crate::routes::Cmd;
 
 use crate::routes::Route;
 

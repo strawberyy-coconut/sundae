@@ -1,5 +1,5 @@
-error: catch-all capture `rest` is implicitly typed as `PathTail` and must not be declared in `params`
- --> tests/ui/fail/wildcard_declared_param.rs:4:31
+error: catch-all capture `rest` is implicitly typed as `PathTail` and must not be declared in capture bindings
+ --> tests/ui/fail/wildcard_declared_param.rs:4:23
   |
-4 |     "/files/{*rest}" params { rest: String } => files::Page,
-  |                               ^^^^
+4 |     "/files/{*rest}" (rest: String) => files::Page,
+  |                       ^^^^

@@ -1,16 +1,16 @@
 error[E0277]: `shell::Shell` cannot be used as a layout in `routes!` because it does not implement `LayoutOwner`
-  --> tests/ui/fail/layout_missing_owner.rs:51:12
+  --> tests/ui/fail/layout_missing_owner.rs:54:12
    |
-51 |     layout shell::Shell {
+54 |     layout shell::Shell {
    |            ^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `LayoutOwner` is not implemented for `shell::Shell`
-  --> tests/ui/fail/layout_missing_owner.rs:7:5
+  --> tests/ui/fail/layout_missing_owner.rs:9:5
    |
- 7 |     pub struct Shell;
+ 9 |     pub struct Shell;
    |     ^^^^^^^^^^^^^^^^
    = note: implement `LayoutOwner` for the layout type with `type Message = ...;`, `type View<'a> = ...;`, and `fn view(state: &Self) -> Self::View<'_>`
-note: required by a bound in `sundae::LayoutLookup`
+note: required by a bound in `sundae::__private::LayoutLookup`
   --> $WORKSPACE/crates/sundae-core/src/app.rs
    |
    | pub trait LayoutLookup<S: AppSpec>: LayoutOwner + Sized {

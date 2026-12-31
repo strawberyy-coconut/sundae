@@ -6,10 +6,10 @@ use super::view::{build_view_chain, render_root_dispatch};
 
 pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let facade = model.facade;
-    let shared_ty = model.shared_ty;
+    let shared_ty = &model.shared_ty;
+    let shared_message_ty = &model.shared_message_ty;
     let layouts = model.layouts;
     let routes = model.routes;
-    let domains = model.domains;
     let layout_init_fns = &model.layout_init_fns;
     let layout_update_fns = &model.layout_update_fns;
     let layout_subscription_fns = &model.layout_subscription_fns;
@@ -18,7 +18,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let page_update_fns = &model.page_update_fns;
     let page_subscription_fns = &model.page_subscription_fns;
     let page_owner_names = &model.page_owner_names;
-    let domain_names = &model.domain_names;
     let owner_chain_literals = &model.owner_chain_literals;
     let upstream_variants = &model.upstream_variants;
 
@@ -31,8 +30,8 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         };
         let checks = route.guard_paths.iter().map(|guard| {
             quote! {
-                let __guard: Guard = #facade::call_guard(#guard, __ctx);
-                if !matches!(__guard, Guard::Allow) {
+                let __guard: #facade::Guard<Route> = #facade::__private::call_guard(#guard, __ctx);
+                if !matches!(__guard, #facade::Guard::Allow) {
                     return __guard;
                 }
             }
@@ -40,7 +39,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote! {
             #pattern => {
                 #(#checks)*
-                Guard::Allow
+                #facade::Guard::Allow
             }
         }
     });
@@ -51,12 +50,11 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         let init_fn = &layout_init_fns[index];
         quote! {
             #node_id => {
-                let (__state, __cmd) = #facade::call_init(#init_fn, __ctx);
+                let (__state, __cmd) = #facade::__private::call_init(#init_fn, __ctx);
                 (__AnyLayout::#variant(__state), __cmd.map_into())
             }
         }
     });
-
     let page_init_arms = routes.iter().enumerate().map(|(index, route)| {
         let variant = &route.variant;
         let init_fn = &page_init_fns[index];
@@ -67,16 +65,20 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         };
         quote! {
             #pattern => {
-                let (__state, __cmd) = #facade::call_init(#init_fn, __ctx);
+                let (__state, __cmd) = #facade::__private::call_init(#init_fn, __ctx);
                 (__AnyPage::#variant(__state), __cmd.map_into())
             }
         }
     });
 
     let root_dispatch_arms = render_root_dispatch(model.root_children, layouts, facade);
-    let split_root_body = quote! {
-        match message {
-            #(#root_dispatch_arms)*
+    let split_root_body = if model.root_children.is_empty() {
+        quote!(match message {})
+    } else {
+        quote! {
+            match message {
+                #(#root_dispatch_arms)*
+            }
         }
     };
 
@@ -89,12 +91,11 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 let __AnyPage::#variant(__state) = state else {
                     return (#owner, ::core::option::Option::None);
                 };
-                let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
+                let __cmd = #facade::__private::call_update(#update_fn, __state, message, __ctx);
                 (#owner, ::core::option::Option::Some(__cmd.map_into()))
             }
         }
     });
-
     let layout_update_arms = layouts.iter().enumerate().map(|(index, layout)| {
         let variant = &layout.variant;
         let update_fn = &layout_update_fns[index];
@@ -104,7 +105,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 let __AnyLayout::#variant(__state) = state else {
                     return (#owner, ::core::option::Option::None);
                 };
-                let __cmd = #facade::call_update(#update_fn, __state, message, __ctx);
+                let __cmd = #facade::__private::call_update(#update_fn, __state, message, __ctx);
                 (#owner, ::core::option::Option::Some(__cmd.map_into()))
             }
         }
@@ -128,40 +129,18 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         }
     };
 
-    let domain_update_arms = domains.iter().enumerate().map(|(index, domain)| {
-        let field = &domain.field;
-        let state_ty = &domain.state_ty;
-        let update_fn = &domain.update_fn;
-        let variant = &domain.variant;
-        let owner = &domain_names[index];
-        quote! {
-            SharedMessage::#variant(message) => {
-                let __state: &mut #state_ty = &mut shared.#field;
-                let __cmd = #update_fn(__state, message);
-                (#owner, __cmd.map_into())
-            }
-        }
-    });
-    let domain_update_body = if domains.is_empty() {
-        quote!(match message {})
-    } else {
-        quote! {
-            match message {
-                #(#domain_update_arms),*
-            }
-        }
-    };
-
     let split_upstream_arms = layouts
         .iter()
         .map(|layout| {
             let variant = &layout.variant;
             quote!(AppUpstream::#variant(__message) => #facade::__private::UpstreamParts::Layout(__LayoutMessage::#variant(__message)))
         })
-        .chain(domains.iter().map(|domain| {
-            let variant = &domain.variant;
-            quote!(AppUpstream::#variant(__message) => #facade::__private::UpstreamParts::Domain(SharedMessage::#variant(__message)))
-        }));
+        .chain(
+            model
+                .root
+                .as_ref()
+                .map(|_| quote!(AppUpstream::Shared(__message) => #facade::__private::UpstreamParts::Shared(__message))),
+        );
     let split_upstream_body = if upstream_variants.is_empty() {
         quote!(match upstream {})
     } else {
@@ -177,7 +156,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         let subscriptions_fn = &page_subscription_fns[index];
         quote! {
             __AnyPage::#page_variant(__state) => {
-                #facade::call_subscriptions(#subscriptions_fn, __state, __ctx)
+                #facade::__private::call_subscriptions(#subscriptions_fn, __state, __ctx)
                     .map(::core::convert::Into::into)
             }
         }
@@ -187,7 +166,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         let subscriptions_fn = &layout_subscription_fns[index];
         quote! {
             __AnyLayout::#layout_variant(__state) => {
-                #facade::call_subscriptions(#subscriptions_fn, __state, __ctx)
+                #facade::__private::call_subscriptions(#subscriptions_fn, __state, __ctx)
                     .map(::core::convert::Into::into)
             }
         }
@@ -201,16 +180,16 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             }
         }
     };
-    let domain_subscription_blocks = domains.iter().map(|domain| {
-        let field = &domain.field;
-        let subscriptions_fn = &domain.subscriptions_fn;
-        quote! {
-            {
-                let __subscription = #subscriptions_fn(&shared.#field);
-                __subscriptions.push(__subscription.map(::core::convert::Into::into));
-            }
-        }
-    });
+
+    let update_shared_body = match &model.root_update_fn {
+        Some(update_fn) => quote!(#update_fn(shared, message)),
+        None => quote!(match message {}),
+    };
+    let subscribe_shared_body = match &model.root_subscriptions_fn {
+        Some(subscriptions_fn) => quote!(#subscriptions_fn(shared)),
+        None => quote!(#facade::Subscription::none()),
+    };
+    let root_name = &model.root_name;
 
     let view_arms = routes.iter().map(|route| {
         let page_variant = &route.variant;
@@ -255,8 +234,10 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         }
     });
 
+    let cmd_ty = quote!(#facade::Cmd<__PageMessage, AppUpstream, Route>);
+    let layout_cmd_ty = quote!(#facade::Cmd<__LayoutMessage, AppUpstream, Route>);
+
     quote! {
-        #[doc(hidden)]
         pub struct __SundaeAppSpec;
 
         impl #facade::__private::AppSpec for __SundaeAppSpec {
@@ -268,7 +249,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             type RootMessage = RootMessage;
             type PageMessage = __PageMessage;
             type LayoutMessage = __LayoutMessage;
-            type DomainMessage = SharedMessage;
+            type SharedMessage = #shared_message_ty;
             type Upstream = AppUpstream;
             type View<'a> = #facade::Element<'a, AppMessage>
             where
@@ -300,14 +281,14 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
 
             fn split_upstream(
                 upstream: AppUpstream,
-            ) -> #facade::__private::UpstreamParts<__LayoutMessage, SharedMessage> {
+            ) -> #facade::__private::UpstreamParts<__LayoutMessage, #shared_message_ty> {
                 #split_upstream_body
             }
 
             fn evaluate_guard(
                 route: &Route,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-            ) -> Guard {
+            ) -> #facade::Guard<Route> {
                 match route {
                     #(#route_arms_for_guards),*
                 }
@@ -316,7 +297,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn init_layout(
                 node_id: u32,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-            ) -> (__AnyLayout, #facade::Cmd<__LayoutMessage>) {
+            ) -> (__AnyLayout, #layout_cmd_ty) {
                 match node_id {
                     #(#layout_init_arms)*
                     _ => unreachable!("route chain referenced an unknown layout node"),
@@ -326,7 +307,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             fn init_page(
                 route: &Route,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-            ) -> (__AnyPage, #facade::Cmd<__PageMessage>) {
+            ) -> (__AnyPage, #cmd_ty) {
                 match route {
                     #(#page_init_arms),*
                 }
@@ -336,7 +317,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 state: &mut __AnyPage,
                 message: __PageMessage,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-            ) -> (&'static str, ::core::option::Option<#facade::Cmd<__PageMessage>>) {
+            ) -> (&'static str, ::core::option::Option<#cmd_ty>) {
                 match message {
                     #(#page_update_arms),*
                 }
@@ -353,17 +334,17 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 state: &mut __AnyLayout,
                 message: __LayoutMessage,
                 __ctx: &#facade::__private::AppContext<'_, Self>,
-            ) -> (&'static str, ::core::option::Option<#facade::Cmd<__LayoutMessage>>) {
+            ) -> (&'static str, ::core::option::Option<#layout_cmd_ty>) {
                 match message {
                     #(#layout_update_arms),*
                 }
             }
 
-            fn update_domain(
+            fn update_shared(
                 shared: &mut #shared_ty,
-                message: SharedMessage,
-            ) -> (&'static str, #facade::Cmd<SharedMessage>) {
-                #domain_update_body
+                message: #shared_message_ty,
+            ) -> (&'static str, #facade::Cmd<#shared_message_ty, AppUpstream, Route>) {
+                (#root_name, #update_shared_body)
             }
 
             fn subscribe_page(
@@ -382,14 +363,10 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                 #layout_subscription_body
             }
 
-            fn subscribe_domains(
+            fn subscribe_shared(
                 shared: &#shared_ty,
-            ) -> #facade::Subscription<SharedMessage> {
-                let mut __subscriptions: ::std::vec::Vec<
-                    #facade::Subscription<SharedMessage>,
-                > = ::std::vec::Vec::new();
-                #(#domain_subscription_blocks)*
-                #facade::Subscription::batch(__subscriptions)
+            ) -> #facade::Subscription<#shared_message_ty> {
+                #subscribe_shared_body
             }
         }
 

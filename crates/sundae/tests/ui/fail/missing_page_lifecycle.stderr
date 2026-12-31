@@ -1,29 +1,29 @@
 error[E0425]: cannot find type `Message` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:12:18
+  --> tests/ui/fail/missing_page_lifecycle.rs:11:18
    |
-12 |     "/" => home::Page,
+11 |     "/" => home::Page,
    |                  ^^^^ not found in `home`
 
 error[E0425]: cannot find value `view` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:12:12
+  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
    |
-12 |     "/" => home::Page,
+11 |     "/" => home::Page,
    |            ^^^^ not found in `home`
 
 error[E0425]: cannot find value `init` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:12:12
+  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
    |
-12 |     "/" => home::Page,
+11 |     "/" => home::Page,
    |            ^^^^ not found in `home`
 
 error[E0425]: cannot find value `update` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:12:12
+  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
    |
-12 |     "/" => home::Page,
+11 |     "/" => home::Page,
    |            ^^^^ not found in `home`
 
 error[E0425]: cannot find value `subscriptions` in module `home`
-  --> tests/ui/fail/missing_page_lifecycle.rs:12:12
+  --> tests/ui/fail/missing_page_lifecycle.rs:11:12
    |
-12 |     "/" => home::Page,
+11 |     "/" => home::Page,
    |            ^^^^ not found in `home`

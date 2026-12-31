@@ -1,7 +1,9 @@
 //! `/` — overview page.
 
 use sundae::widget::{button, column, container, row, text};
-use sundae::{Cmd, Subscription, View};
+use sundae::{Subscription, View};
+
+use crate::routes::Cmd;
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
@@ -22,9 +24,11 @@ pub fn init() -> (Page, Cmd<Message>) {
 pub fn update(_page: &mut Page, message: Message) -> Cmd<Message> {
     match message {
         Message::OpenLibrary => Cmd::push(Route::LibraryPage),
-        Message::AddStarterNote => Cmd::send(notebook::Message::Add {
-            title: "A note from the overview page".to_owned(),
-        }),
+        Message::AddStarterNote => Cmd::send(crate::routes::state::Message::Notebook(
+            notebook::Message::Add {
+                title: "A note from the overview page".to_owned(),
+            },
+        )),
     }
 }
 

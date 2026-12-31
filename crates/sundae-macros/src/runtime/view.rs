@@ -48,13 +48,8 @@ fn render_dispatch_arms(
                 } => {
                     let layout = &layouts[*layout_index];
                     let layout_variant = &layout.variant;
-                    let outlet_msg = &layout.outlet_msg;
-                    let child_arms = render_dispatch_arms(
-                        &layout.children,
-                        layouts,
-                        quote!(#outlet_msg),
-                        facade,
-                    );
+                    let child_arms =
+                        render_dispatch_arms(&layout.children, layouts, quote!(#node_msg), facade);
                     quote! {
                         #pattern => match __node {
                             #node_msg::Layout(__message) => {
@@ -62,9 +57,7 @@ fn render_dispatch_arms(
                                     __LayoutMessage::#layout_variant(__message)
                                 )
                             }
-                            #node_msg::Outlet(__outlet) => match __outlet {
-                                #(#child_arms)*
-                            },
+                            #(#child_arms)*
                         },
                     }
                 }
@@ -102,40 +95,36 @@ pub(super) fn build_view_chain(
     let page_element_decl = quote_spanned! {page_span=>
         let __page_element: #facade::Element<'_, #page_message_ty> =
             #facade::ViewOutput::into_view_output(
-                #facade::call_view(#page_view_fn, __page_state, app),
+                #facade::__private::call_view(#page_view_fn, __page_state, app),
             );
     };
     let route_variant = &route.variant;
     let chain_len = route.layout_indices.len();
-    let mut expr = quote!(__page_element);
     if chain_len == 0 {
         return quote! {
             {
                 #page_element_decl
                 ::core::option::Option::Some(
-                    #expr
+                    __page_element
                         .map(RootMessage::#route_variant)
-                        .map(AppMessage::Root),
+                        .map(AppMessage::Ui),
                 )
             }
         };
     }
 
-    for k in (0..chain_len).rev() {
-        let layout_index = route.layout_indices[k];
+    let innermost_layout = &layouts[route.layout_indices[chain_len - 1]];
+    let innermost_node = &innermost_layout.node_msg;
+    let mut expr = quote!(__page_element.map(#innermost_node::#route_variant));
+
+    for slot in (0..chain_len).rev() {
+        let layout_index = route.layout_indices[slot];
         let layout = &layouts[layout_index];
-        let outlet_msg = &layout.outlet_msg;
         let node_msg = &layout.node_msg;
-        let child_variant = if k == chain_len - 1 {
-            route_variant
-        } else {
-            layout_child_variant(layout, route.layout_indices[k + 1])
-        };
-        expr = quote! {
-            #expr
-                .map(#outlet_msg::#child_variant)
-                .map(#node_msg::Outlet)
-        };
+        if slot < chain_len - 1 {
+            let child_variant = layout_child_variant(layout, route.layout_indices[slot + 1]);
+            expr = quote!(#expr.map(#node_msg::#child_variant));
+        }
         let layout_state = &layout.variant;
         let layout_view_fn = naming::append_path(&layout.layout_module, "view");
         let layout_span = layout
@@ -144,20 +133,25 @@ pub(super) fn build_view_chain(
             .last()
             .map(|segment| segment.ident.span())
             .unwrap_or_else(Span::call_site);
-        let layout_view_decl = quote_spanned! {layout_span=>
-            let __layout_element: #facade::Element<'_, #node_msg> =
-                #facade::ViewOutput::into_view_output(
-                    #facade::call_outlet_view(#layout_view_fn, __layout_state, #expr, app),
-                );
+        let layout_call = quote_spanned! {layout_span=>
+            #facade::ViewOutput::into_view_output(
+                #facade::__private::call_outlet_view(
+                    #layout_view_fn,
+                    __layout_state,
+                    __outlet,
+                    app,
+                ),
+            )
         };
-        let slot = k;
         expr = quote! {
             {
                 let __layout_state = match &app.__layouts()[#slot] {
                     __AnyLayout::#layout_state(__state) => __state,
                     _ => unreachable!("active layout chain"),
                 };
-                #layout_view_decl
+                let __outlet: #facade::Element<'_, #node_msg> = #expr;
+                let __layout_element: #facade::Element<'_, #node_msg> =
+                    #layout_call;
                 __layout_element
             }
         };
@@ -169,9 +163,9 @@ pub(super) fn build_view_chain(
         {
             #page_element_decl
             ::core::option::Option::Some(
-                #expr
+                (#expr)
                     .map(RootMessage::#root_variant)
-                    .map(AppMessage::Root),
+                    .map(AppMessage::Ui),
             )
         }
     }

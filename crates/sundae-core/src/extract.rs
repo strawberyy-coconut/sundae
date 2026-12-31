@@ -12,8 +12,8 @@ use iced_futures::MaybeSend;
 use serde::de::DeserializeOwned;
 use sundae_routing::{PathTail, split_target};
 
+use crate::Cmd;
 use crate::capture::decode_captures;
-use crate::{Cmd, OwnerMessage};
 
 /// A read-only input extracted from an application context for one call.
 ///
@@ -27,7 +27,7 @@ pub trait Extractor<'a, C>: Sized {
 
 /// A lifetime-aware projection from a shared or component source.
 ///
-/// Domains implement this for their borrowed view types. The projection is
+/// State modules implement this for their borrowed view types. The projection is
 /// borrowed for one call; it is never cloned into persistent state.
 pub trait FromRef<'a, Source>: Sized {
     /// Build the borrowed view from `source`.
@@ -247,11 +247,11 @@ impl<'a, L: LayoutOwner> Scope<'a, L> {
     /// Build a command sending a typed message to this layout.
     ///
     /// The destination owner is encoded in the command's upstream enum, so
-    /// this only compiles when `M::Upstream` has a conversion from the
-    /// layout's message type.
-    pub fn send<M: OwnerMessage>(&self, message: L::Message) -> Cmd<M>
+    /// this only compiles when `U` has a conversion from the layout's message
+    /// type.
+    pub fn send<M: 'static, U, R>(&self, message: L::Message) -> Cmd<M, U, R>
     where
-        M::Upstream: From<L::Message>,
+        U: From<L::Message>,
     {
         Cmd::send(message)
     }

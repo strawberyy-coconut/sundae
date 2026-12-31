@@ -1,17 +1,19 @@
-use std::collections::BTreeMap;
-
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 
 use crate::naming;
-use crate::validate::{DomainInfo, LayoutInfo, MsgChild, RouteInfo, Table};
+use crate::validate::{LayoutInfo, MsgChild, RootInfo, RouteInfo, Table};
 
 pub(super) struct RuntimeModel<'a> {
     pub facade: &'a TokenStream,
-    pub shared_ty: &'a syn::Type,
+    pub root: Option<&'a RootInfo>,
+    pub shared_ty: TokenStream,
+    pub shared_message_ty: TokenStream,
+    pub root_update_fn: Option<syn::Path>,
+    pub root_subscriptions_fn: Option<syn::Path>,
+    pub root_name: String,
     pub layouts: &'a [LayoutInfo],
     pub routes: &'a [RouteInfo],
-    pub domains: &'a [DomainInfo],
     pub root_children: &'a [MsgChild],
 
     pub layout_variants: Vec<&'a Ident>,
@@ -33,24 +35,36 @@ pub(super) struct RuntimeModel<'a> {
     pub page_owner_names: Vec<String>,
     pub page_accessors: Vec<Ident>,
 
-    pub domain_variants: Vec<&'a Ident>,
-    pub domain_msg_tys: Vec<&'a syn::Path>,
-    pub domain_names: Vec<&'a str>,
-
-    pub message_types: Vec<syn::Path>,
     pub owner_chain_literals: Vec<String>,
     pub upstream_variants: Vec<TokenStream>,
 }
 
 impl<'a> RuntimeModel<'a> {
     pub(super) fn new(table: &'a Table, facade: &'a TokenStream) -> Self {
-        let shared_ty = table
-            .shared
-            .as_ref()
-            .expect("runtime expansion requires shared state");
         let layouts = &table.layouts;
         let routes = &table.routes;
-        let domains = &table.domains;
+
+        let (shared_ty, shared_message_ty, root_update_fn, root_subscriptions_fn, root_name) =
+            match &table.root {
+                Some(root) => {
+                    let state_ty = &root.state_ty;
+                    let message_ty = &root.message_ty;
+                    (
+                        quote!(#state_ty),
+                        quote!(#message_ty),
+                        Some(root.update_fn.clone()),
+                        Some(root.subscriptions_fn.clone()),
+                        root.name.clone(),
+                    )
+                }
+                None => (
+                    quote!(()),
+                    quote!(__NoSharedMessage),
+                    None,
+                    None,
+                    "shared".to_owned(),
+                ),
+            };
 
         let layout_variants: Vec<&Ident> = layouts.iter().map(|layout| &layout.variant).collect();
         let layout_tys: Vec<&syn::Path> = layouts.iter().map(|layout| &layout.layout_ty).collect();
@@ -102,51 +116,39 @@ impl<'a> RuntimeModel<'a> {
             .map(|variant| format_ident!("page_{}", naming::snake_case(&variant.to_string())))
             .collect();
 
-        let domain_variants: Vec<&Ident> = domains.iter().map(|domain| &domain.variant).collect();
-        let domain_msg_tys: Vec<&syn::Path> =
-            domains.iter().map(|domain| &domain.message_ty).collect();
-        let domain_names: Vec<&str> = domains.iter().map(|domain| domain.name.as_str()).collect();
-
         let upstream_variants: Vec<TokenStream> = layout_variants
             .iter()
             .zip(layout_msg_tys.iter())
             .map(|(variant, ty)| quote!(#variant(#ty)))
             .chain(
-                domain_variants
-                    .iter()
-                    .zip(domain_msg_tys.iter())
-                    .map(|(variant, ty)| quote!(#variant(#ty))),
+                table
+                    .root
+                    .as_ref()
+                    .map(|_| quote!(Shared(#shared_message_ty))),
             )
             .collect();
-
-        // Distinct owner message types get one OwnerMessage implementation each.
-        let mut message_types_by_path: BTreeMap<String, syn::Path> = BTreeMap::new();
-        for ty in page_msg_tys
-            .iter()
-            .chain(layout_msg_tys.iter())
-            .chain(domain_msg_tys.iter())
-        {
-            message_types_by_path
-                .entry(naming::path_to_string(ty))
-                .or_insert_with(|| (*ty).clone());
-        }
-        let message_types = message_types_by_path.into_values().collect();
 
         let owner_chain_literals = {
             let mut names = vec!["page".to_owned()];
             for layout in layouts.iter().rev() {
                 names.push(layout.owner_name.clone());
             }
-            names.extend(domains.iter().map(|domain| domain.name.clone()));
+            if table.root.is_some() {
+                names.push(root_name.clone());
+            }
             names
         };
 
         Self {
             facade,
+            root: table.root.as_ref(),
             shared_ty,
+            shared_message_ty,
+            root_update_fn,
+            root_subscriptions_fn,
+            root_name,
             layouts,
             routes,
-            domains,
             root_children: &table.root_children,
             layout_variants,
             layout_tys,
@@ -165,10 +167,6 @@ impl<'a> RuntimeModel<'a> {
             page_subscription_fns,
             page_owner_names,
             page_accessors,
-            domain_variants,
-            domain_msg_tys,
-            domain_names,
-            message_types,
             owner_chain_literals,
             upstream_variants,
         }

@@ -14,7 +14,16 @@ pub use iced_widget::core::{
     Alignment, Background, Border, Color, ContentFit, Length, Padding, Pixels, Shadow, alignment,
     border,
 };
-pub use sundae_core::*;
+pub use sundae_core::{
+    Capture, Cmd, ConflictPolicy, Delivery, Extractor, FromRef, Guard, GuardResolution,
+    HasCaptures, HasLayout, HasPathTail, HasQuery, HasRouteInfo, HasShared, History, HistoryAction,
+    HistoryEvent, HostedApp, InstanceId, InstanceIdAllocator, InstanceKey, InstanceSet,
+    LayoutOwner, LiveInstance, MAX_GUARD_REDIRECTS, MAX_UPSTREAM_WAVES, MemoryHistory, Nav,
+    NavAccumulator, NavConflict, NodeId, NodeKind, Path, Query, QueryError, RedirectLoop,
+    RouteChain, RouteInfo, RouteNode, RouteTree, RuntimeApp, Scope, Subscription, Task,
+    TransitionOutcome, TransitionPlan, TreeError, TurnEffects, UpstreamTarget, WaveLimitExceeded,
+    drain_upstream_waves, plan_transition, resolve_guards, run_turn,
+};
 pub use sundae_macros::routes;
 pub use sundae_routing::{
     InsertError, MatchError, Param, PathError, PathTail, PathTailError, Pattern, Probe, RawMatch,
@@ -73,9 +82,11 @@ impl<'view, Message> ViewOutput<Message> for Element<'view, Message> {
 #[doc(hidden)]
 pub mod __private {
     pub use sundae_core::{
-        AppContext, AppHandle, AppMessageOf, AppRoute, AppSpec, Capture, InstanceKey, LayoutLookup,
-        NodeId, RootDispatch, RouteChain, RouteTable, RoutedMessage, Runtime, UpstreamParts,
-        parse_capture,
+        AppContext, AppHandle, AppMessageOf, AppRoute, AppSpec, Capture, CommandParts,
+        GuardHandler, InitHandler, InstanceKey, LayoutLookup, NodeId, OutletViewHandler,
+        RootDispatch, RouteChain, RouteTable, RoutedMessage, Runtime, SubscriptionHandler,
+        UpdateHandler, UpstreamParts, ViewHandler, call_guard, call_init, call_outlet_view,
+        call_subscriptions, call_update, call_view, parse_capture,
     };
     pub use sundae_routing::{MatchError, PathTail, Pattern, Router};
 }

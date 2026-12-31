@@ -1,6 +1,5 @@
 use sundae_core::{
-    Cmd, MAX_UPSTREAM_WAVES, Nav, OwnerMessage, RuntimeApp, UpstreamTarget, drain_upstream_waves,
-    run_turn,
+    Cmd, MAX_UPSTREAM_WAVES, Nav, RuntimeApp, UpstreamTarget, drain_upstream_waves, run_turn,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,29 +130,31 @@ impl UpstreamTarget for LoopUpstream {
     }
 }
 
-impl OwnerMessage for LoopMsg {
-    type Upstream = LoopUpstream;
-    type Route = LoopRoute;
-}
-
 struct LoopingApp {
     updates: usize,
 }
 
 impl RuntimeApp for LoopingApp {
     type Route = LoopRoute;
+    type Upstream = LoopUpstream;
     type Message = LoopMsg;
 
     fn owner_chain(&self) -> Vec<String> {
         vec!["loop".to_owned(), "shared".to_owned()]
     }
 
-    fn update(&mut self, _message: LoopMsg) -> (&'static str, Cmd<LoopMsg>) {
+    fn update(
+        &mut self,
+        _message: LoopMsg,
+    ) -> (&'static str, Cmd<LoopMsg, LoopUpstream, LoopRoute>) {
         self.updates += 1;
         ("loop", Cmd::send(LoopUpstream))
     }
 
-    fn deliver_upstream(&mut self, _upstream: LoopUpstream) -> Cmd<LoopMsg> {
+    fn deliver_upstream(
+        &mut self,
+        _upstream: LoopUpstream,
+    ) -> Cmd<LoopMsg, LoopUpstream, LoopRoute> {
         self.updates += 1;
         Cmd::send(LoopUpstream)
     }
@@ -187,23 +188,30 @@ struct InitEffectsApp {
 
 impl RuntimeApp for InitEffectsApp {
     type Route = LoopRoute;
+    type Upstream = LoopUpstream;
     type Message = LoopMsg;
 
     fn owner_chain(&self) -> Vec<String> {
         vec!["page".to_owned(), "shared".to_owned()]
     }
 
-    fn update(&mut self, _message: LoopMsg) -> (&'static str, Cmd<LoopMsg>) {
+    fn update(
+        &mut self,
+        _message: LoopMsg,
+    ) -> (&'static str, Cmd<LoopMsg, LoopUpstream, LoopRoute>) {
         self.log.borrow_mut().push("update");
         ("page", Cmd::none())
     }
 
-    fn deliver_upstream(&mut self, _upstream: LoopUpstream) -> Cmd<LoopMsg> {
+    fn deliver_upstream(
+        &mut self,
+        _upstream: LoopUpstream,
+    ) -> Cmd<LoopMsg, LoopUpstream, LoopRoute> {
         self.log.borrow_mut().push("upstream");
         Cmd::none()
     }
 
-    fn take_init_commands(&mut self) -> Vec<Cmd<LoopMsg>> {
+    fn take_init_commands(&mut self) -> Vec<Cmd<LoopMsg, LoopUpstream, LoopRoute>> {
         if self.took_init {
             Vec::new()
         } else {

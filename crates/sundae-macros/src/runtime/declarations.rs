@@ -9,7 +9,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let facade = model.facade;
     let layouts = model.layouts;
     let routes = model.routes;
-    let domains = model.domains;
     let layout_variants = &model.layout_variants;
     let layout_tys = &model.layout_tys;
     let layout_msg_tys = &model.layout_msg_tys;
@@ -18,19 +17,9 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     let page_variants = &model.page_variants;
     let page_tys = &model.page_tys;
     let page_msg_tys = &model.page_msg_tys;
-    let domain_variants = &model.domain_variants;
-    let domain_msg_tys = &model.domain_msg_tys;
-    let domain_names = &model.domain_names;
     let upstream_variants = &model.upstream_variants;
-
-    let message_type_impls = model.message_types.iter().map(|ty| {
-        quote! {
-            impl #facade::OwnerMessage for #ty {
-                type Upstream = AppUpstream;
-                type Route = Route;
-            }
-        }
-    });
+    let shared_message_ty = &model.shared_message_ty;
+    let root_name = &model.root_name;
 
     let from_layout_impls = layouts.iter().map(|layout| {
         let variant = &layout.variant;
@@ -43,17 +32,16 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             }
         }
     });
-    let from_domain_impls = domains.iter().map(|domain| {
-        let variant = &domain.variant;
-        let msg_ty = &domain.message_ty;
+    let from_shared_impl = model.root.as_ref().map(|_| {
         quote! {
-            impl ::core::convert::From<#msg_ty> for AppUpstream {
-                fn from(__message: #msg_ty) -> Self {
-                    Self::#variant(__message)
+            impl ::core::convert::From<#shared_message_ty> for AppUpstream {
+                fn from(__message: #shared_message_ty) -> Self {
+                    Self::Shared(__message)
                 }
             }
         }
     });
+
     let from_page_wrapper_impls =
         page_variants
             .iter()
@@ -80,19 +68,6 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
                     }
                 }
             });
-    let from_shared_impls =
-        domain_variants
-            .iter()
-            .zip(domain_msg_tys.iter())
-            .map(|(variant, msg_ty)| {
-                quote! {
-                    impl ::core::convert::From<#msg_ty> for SharedMessage {
-                        fn from(__message: #msg_ty) -> Self {
-                            Self::#variant(__message)
-                        }
-                    }
-                }
-            });
 
     let upstream_rank_arms = layouts
         .iter()
@@ -102,10 +77,12 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             let depth = layout_depths[index];
             quote!(AppUpstream::#variant(_) => #depth)
         })
-        .chain(domains.iter().map(|domain| {
-            let variant = &domain.variant;
-            quote!(AppUpstream::#variant(_) => 0u32)
-        }));
+        .chain(
+            model
+                .root
+                .as_ref()
+                .map(|_| quote!(AppUpstream::Shared(_) => 0u32)),
+        );
     let upstream_name_arms = layouts
         .iter()
         .enumerate()
@@ -114,11 +91,12 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             let name = &layout_owner_names[index];
             quote!(AppUpstream::#variant(_) => #name)
         })
-        .chain(domains.iter().enumerate().map(|(index, domain)| {
-            let variant = &domain.variant;
-            let name = &domain_names[index];
-            quote!(AppUpstream::#variant(_) => #name)
-        }));
+        .chain(
+            model
+                .root
+                .as_ref()
+                .map(|_| quote!(AppUpstream::Shared(_) => #root_name)),
+        );
     let upstream_rank_match = if upstream_variants.is_empty() {
         quote!(match *self {})
     } else {
@@ -138,20 +116,14 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         }
     };
 
-    let domain_message_enum = if domains.is_empty() {
+    let no_shared_message = if model.root.is_none() {
         quote! {
-            #[doc(hidden)]
             #[allow(dead_code)]
-            pub enum SharedMessage {}
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum __NoSharedMessage {}
         }
     } else {
-        quote! {
-            #[doc(hidden)]
-            #[allow(dead_code)]
-            pub enum SharedMessage {
-                #(#domain_variants(#domain_msg_tys)),*
-            }
-        }
+        TokenStream::new()
     };
 
     let captures_arms = routes.iter().map(|route| {
@@ -163,7 +135,67 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         quote!(#pattern => ::std::vec![#(#values),*])
     });
     let tail_arms = routes.iter().map(tail_arms_for_route);
-
+    let chain_arms = routes.iter().map(|route| {
+        let pattern = route_pattern_with_fields(route);
+        let layout_keys = route.layout_chain.iter().map(|key| {
+            let node_id = key.node_id;
+            let captures = if key.captures.is_empty() {
+                quote!(::std::iter::empty::<#facade::__private::Capture>())
+            } else {
+                let captures = key.captures.iter().map(|name| {
+                    let ident = crate::naming::capture_ident(name, proc_macro2::Span::call_site())
+                        .expect("validated capture name");
+                    let name = name.as_str();
+                    quote!(#facade::__private::Capture::new(#name, #ident.to_string()))
+                });
+                quote!([#(#captures),*])
+            };
+            quote! {
+                #facade::__private::InstanceKey::new(
+                    #facade::__private::NodeId::new(#node_id),
+                    #captures,
+                )
+            }
+        });
+        let layouts = if route.layout_chain.is_empty() {
+            quote!(::std::iter::empty::<#facade::__private::InstanceKey>())
+        } else {
+            quote!([#(#layout_keys),*])
+        };
+        let node_id = route.page_key.node_id;
+        let page_captures = if route.page_key.captures.is_empty() {
+            quote!(::std::iter::empty::<#facade::__private::Capture>())
+        } else {
+            let captures = route.page_key.captures.iter().map(|name| {
+                let ident = crate::naming::capture_ident(name, proc_macro2::Span::call_site())
+                    .expect("validated capture name");
+                let name = name.as_str();
+                quote!(#facade::__private::Capture::new(#name, #ident.to_string()))
+            });
+            quote!([#(#captures),*])
+        };
+        let page_key = quote! {
+            #facade::__private::InstanceKey::new(
+                #facade::__private::NodeId::new(#node_id),
+                #page_captures,
+            )
+        };
+        quote!(#pattern => #facade::__private::RouteChain::new(#layouts, #page_key))
+    });
+    let guard_arms = routes.iter().map(|route| {
+        let variant = &route.variant;
+        let pattern = if route.fields.is_empty() {
+            quote!(Route::#variant)
+        } else {
+            quote!(Route::#variant { .. })
+        };
+        if route.guards.is_empty() {
+            quote!(#pattern => &[])
+        } else {
+            let guards = route.guards.iter().map(String::as_str);
+            quote!(#pattern => &[#(#guards),*])
+        }
+    });
     let has_layout_impls = layouts.iter().map(|layout| {
         let variant = &layout.variant;
         let layout_ty = &layout.layout_ty;
@@ -183,7 +215,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
     });
 
     quote! {
-        #(#message_type_impls)*
+        #no_shared_message
 
         #[allow(clippy::enum_variant_names)]
         #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,7 +224,7 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
         }
 
         #(#from_layout_impls)*
-        #(#from_domain_impls)*
+        #from_shared_impl
 
         impl #facade::UpstreamTarget for AppUpstream {
             fn target_rank(&self) -> u32 {
@@ -204,75 +236,51 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             }
         }
 
-        #[doc(hidden)]
         #[allow(dead_code)]
         pub enum __AnyLayout {
             #(#layout_variants(#layout_tys)),*
         }
 
-        #[doc(hidden)]
         #[allow(dead_code)]
         pub enum __AnyPage {
             #(#page_variants(#page_tys)),*
         }
 
-        #[doc(hidden)]
         #[allow(dead_code)]
         pub enum __PageMessage {
             #(#page_variants(#page_msg_tys)),*
         }
 
-        #[doc(hidden)]
         #[allow(dead_code)]
         pub enum __LayoutMessage {
             #(#layout_variants(#layout_msg_tys)),*
         }
 
-        #domain_message_enum
-
         #(#from_page_wrapper_impls)*
         #(#from_layout_wrapper_impls)*
-        #(#from_shared_impls)*
 
-        impl #facade::OwnerMessage for RootMessage {
-            type Upstream = AppUpstream;
-            type Route = Route;
-        }
-
-        impl #facade::OwnerMessage for __PageMessage {
-            type Upstream = AppUpstream;
-            type Route = Route;
-        }
-
-        impl #facade::OwnerMessage for __LayoutMessage {
-            type Upstream = AppUpstream;
-            type Route = Route;
-        }
-
-        impl #facade::OwnerMessage for SharedMessage {
-            type Upstream = AppUpstream;
-            type Route = Route;
-        }
-
-        /// The app-level message: UI wrapper messages plus instance-addressed task results.
+        /// The app-level message: UI wrapper messages plus addressed task results.
         pub type AppMessage = #facade::__private::RoutedMessage<
             RootMessage,
             __PageMessage,
             __LayoutMessage,
-            SharedMessage,
+            #shared_message_ty,
         >;
 
         impl ::core::convert::From<RootMessage> for AppMessage {
             fn from(message: RootMessage) -> Self {
-                Self::Root(message)
+                Self::Ui(message)
             }
         }
 
-        impl ::core::convert::From<SharedMessage> for AppMessage {
-            fn from(message: SharedMessage) -> Self {
-                Self::Domain(message)
+        impl ::core::convert::From<#shared_message_ty> for AppMessage {
+            fn from(message: #shared_message_ty) -> Self {
+                Self::Shared(message)
             }
         }
+
+        /// The concrete command type for this route table.
+        pub type Cmd<M> = #facade::Cmd<M, AppUpstream, Route>;
 
         impl #facade::__private::AppRoute for Route {
             fn path(&self) -> ::std::string::String {
@@ -280,7 +288,15 @@ pub(super) fn expand(model: &RuntimeModel<'_>) -> TokenStream {
             }
 
             fn chain(&self) -> #facade::__private::RouteChain {
-                Route::chain(self)
+                match self {
+                    #(#chain_arms),*
+                }
+            }
+
+            fn guards(&self) -> &'static [&'static str] {
+                match self {
+                    #(#guard_arms),*
+                }
             }
 
             fn capture_values(&self) -> ::std::vec::Vec<::std::string::String> {

@@ -8,11 +8,11 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 use sundae_core::{
-    Capture, Cmd, Extractor, FromRef, Guard, GuardResolution, HasCaptures, HasLayout, HasQuery,
-    HasRouteInfo, HasShared, InstanceId, InstanceIdAllocator, InstanceKey, InstanceSet,
-    LayoutOwner, Nav, NavAccumulator, NodeId, OwnerMessage, Path, Query, RouteChain, RouteInfo,
-    Scope, UpstreamTarget, call_guard, call_init, call_update, drain_upstream_waves,
-    plan_transition, resolve_guards,
+    Capture, Cmd as CoreCmd, Extractor, FromRef, Guard, GuardResolution, HasCaptures, HasLayout,
+    HasQuery, HasRouteInfo, HasShared, InstanceId, InstanceIdAllocator, InstanceKey, InstanceSet,
+    LayoutOwner, Nav, NavAccumulator, NodeId, Path, Query, RouteChain, RouteInfo, Scope,
+    UpstreamTarget, call_guard, call_init, call_update, drain_upstream_waves, plan_transition,
+    resolve_guards,
 };
 use sundae_routing::{normalize_path, split_target};
 
@@ -114,21 +114,6 @@ impl UpstreamTarget for Upstream {
     }
 }
 
-macro_rules! owner_message {
-    ($message:ty) => {
-        impl OwnerMessage for $message {
-            type Upstream = Upstream;
-            type Route = Route;
-        }
-    };
-}
-
-owner_message!(SessionMsg);
-owner_message!(SettingsMsg);
-owner_message!(ShellMsg);
-owner_message!(TabsMsg);
-owner_message!(PageMsg);
-
 /// The app-level message enum that lifts every owner's command.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FixtureMessage {
@@ -139,7 +124,7 @@ pub enum FixtureMessage {
     Settings(SettingsMsg),
 }
 
-owner_message!(FixtureMessage);
+pub type Cmd<M> = CoreCmd<M, Upstream, Route>;
 
 fn lift_page(command: Cmd<PageMsg>) -> Cmd<FixtureMessage> {
     command.map_owner(
@@ -1270,14 +1255,11 @@ impl LayoutApp {
     }
 }
 
-fn absorb<M>(
+fn absorb<M: 'static>(
     command: Cmd<M>,
     emitter: &str,
     navigation: &mut NavAccumulator<Route>,
-) -> Vec<Upstream>
-where
-    M: OwnerMessage<Upstream = Upstream, Route = Route>,
-{
+) -> Vec<Upstream> {
     let (_task, upstream, intent) = command.into_parts();
     if let Some(intent) = intent {
         navigation.record(emitter, intent);

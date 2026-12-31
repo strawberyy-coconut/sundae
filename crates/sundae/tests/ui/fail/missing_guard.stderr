@@ -1,7 +1,7 @@
 error[E0433]: cannot find module or crate `missing` in this scope
- --> tests/ui/fail/missing_guard.rs:9:18
-  |
-9 |     "/" [guard = missing::require_admin] => home::Page,
-  |                  ^^^^^^^ use of unresolved module or unlinked crate `missing`
-  |
-  = help: if you wanted to use a crate named `missing`, use `cargo add missing` to add it to your `Cargo.toml`
+  --> tests/ui/fail/missing_guard.rs:32:18
+   |
+32 |     "/" [guard = missing::require_admin] => home::Page,
+   |                  ^^^^^^^ use of unresolved module or unlinked crate `missing`
+   |
+   = help: if you wanted to use a crate named `missing`, use `cargo add missing` to add it to your `Cargo.toml`

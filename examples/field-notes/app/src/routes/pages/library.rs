@@ -1,7 +1,9 @@
 //! `/notes` — note list page.
 
 use sundae::widget::{button, column, container, row, text, text_input};
-use sundae::{Cmd, Subscription, View};
+use sundae::{Subscription, View};
+
+use crate::routes::Cmd;
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
@@ -36,11 +38,17 @@ pub fn update(state: &mut Page, message: Message) -> Cmd<Message> {
                 return Cmd::none();
             }
             state.draft.clear();
-            Cmd::send(notebook::Message::Add { title })
+            Cmd::send(crate::routes::state::Message::Notebook(
+                notebook::Message::Add { title },
+            ))
         }
         Message::Open(id) => Cmd::push(Route::ReaderPage { id }),
-        Message::TogglePin(id) => Cmd::send(notebook::Message::TogglePin(id)),
-        Message::Delete(id) => Cmd::send(notebook::Message::Delete(id)),
+        Message::TogglePin(id) => Cmd::send(crate::routes::state::Message::Notebook(
+            notebook::Message::TogglePin(id),
+        )),
+        Message::Delete(id) => Cmd::send(crate::routes::state::Message::Notebook(
+            notebook::Message::Delete(id),
+        )),
     }
 }
 

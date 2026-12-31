@@ -5,27 +5,23 @@ use sundae_routing::{InsertError, Pattern, Probe, Segment};
 use syn::spanned::Spanned;
 use syn::{Ident, LitStr, Path, Type};
 
-use crate::ast::{DomainDecl, GuardAttr, ParamDecl, RawKind, RawNode, RoutesInput};
+use crate::ast::{GuardAttr, ParamDecl, RawKind, RawNode, RoutesInput};
 use crate::naming::{self, TypePathInfo};
 
 pub(crate) struct Table {
-    pub shared: Option<Type>,
-    pub domains: Vec<DomainInfo>,
+    pub root: Option<RootInfo>,
     pub routes: Vec<RouteInfo>,
     pub layouts: Vec<LayoutInfo>,
     pub root_children: Vec<MsgChild>,
     pub guard_paths: Vec<Path>,
 }
 
-pub(crate) struct DomainInfo {
-    pub field: Ident,
-    pub variant: Ident,
+pub(crate) struct RootInfo {
     pub name: String,
     pub state_ty: Path,
     pub message_ty: Path,
     pub update_fn: Path,
     pub subscriptions_fn: Path,
-    pub span: Span,
 }
 
 pub(crate) struct RouteInfo {
@@ -68,7 +64,6 @@ pub(crate) struct LayoutInfo {
     pub depth: u32,
     pub variant: Ident,
     pub node_msg: Ident,
-    pub outlet_msg: Ident,
     pub layout_ty: Path,
     pub layout_module: Path,
     pub layout_msg_ty: Path,
@@ -135,19 +130,6 @@ pub(crate) fn validate(input: RoutesInput) -> syn::Result<Table> {
         ));
     }
 
-    if !input.domains.is_empty() && input.shared.is_none() {
-        let span = input
-            .domains
-            .first()
-            .map(|domain| domain.span)
-            .unwrap_or_else(Span::call_site);
-        return Err(syn::Error::new(
-            span,
-            "domain declarations require a top-level `shared = Type;` declaration",
-        ));
-    }
-    let domains = validate_domains(&input.domains)?;
-
     let mut builder = Builder::new();
     let context = Context {
         prefix: Pattern::root(),
@@ -166,37 +148,41 @@ pub(crate) fn validate(input: RoutesInput) -> syn::Result<Table> {
         ));
     }
 
-    let mut domain_variants: HashMap<String, Span> = HashMap::new();
-    for domain in &domains {
-        let variant_name = domain.variant.to_string();
-        if let Some(previous) = domain_variants.insert(variant_name.clone(), domain.span) {
-            let _ = previous;
-            return Err(syn::Error::new(
-                domain.span,
-                format!(
-                    "domain `{}` maps to generated variant `{variant_name}` which is already used by another domain",
-                    domain.name
-                ),
-            ));
-        }
-        if builder.seen_variants.contains_key(&variant_name) {
-            return Err(syn::Error::new(
-                domain.span,
-                format!(
-                    "domain `{}` maps to generated variant `{variant_name}` which conflicts with a page or layout name",
-                    domain.name
-                ),
-            ));
-        }
-    }
+    let root = match input.root {
+        Some(decl) => Some(validate_root(&decl)?),
+        None => None,
+    };
 
     Ok(Table {
-        shared: input.shared,
-        domains,
+        root,
         routes: builder.routes,
         layouts: builder.layouts,
         root_children: builder.root_children,
         guard_paths: builder.guard_paths,
+    })
+}
+
+fn validate_root(decl: &crate::ast::RootDecl) -> syn::Result<RootInfo> {
+    if decl.module.segments.is_empty() {
+        return Err(syn::Error::new(
+            decl.span,
+            "root declaration requires a state module path",
+        ));
+    }
+    for segment in &decl.module.segments {
+        if !matches!(segment.arguments, syn::PathArguments::None) {
+            return Err(syn::Error::new(
+                segment.span(),
+                "root state module path must not contain generic arguments",
+            ));
+        }
+    }
+    Ok(RootInfo {
+        name: naming::path_to_string(&decl.module),
+        state_ty: naming::append_path(&decl.module, "State"),
+        message_ty: naming::append_path(&decl.module, "Message"),
+        update_fn: naming::append_path(&decl.module, "update"),
+        subscriptions_fn: naming::append_path(&decl.module, "subscriptions"),
     })
 }
 
@@ -219,13 +205,10 @@ impl Builder {
         let mut seen_types = HashMap::new();
         let call_site = Span::call_site();
         seen_types.insert("Route".to_owned(), call_site);
-        seen_types.insert("Routes".to_owned(), call_site);
-        seen_types.insert("RootMessage".to_owned(), call_site);
-        seen_types.insert("Guard".to_owned(), call_site);
         seen_types.insert("App".to_owned(), call_site);
         seen_types.insert("AppMessage".to_owned(), call_site);
-        seen_types.insert("AppUpstream".to_owned(), call_site);
-        seen_types.insert("SharedMessage".to_owned(), call_site);
+        seen_types.insert("Cmd".to_owned(), call_site);
+        seen_types.insert("__sundae".to_owned(), call_site);
         Self {
             probe: Probe::new(),
             probe_sources: HashMap::new(),
@@ -342,9 +325,7 @@ impl Builder {
         self.seen_layout_modules.insert(type_key, ty.span());
         self.claim_variant(&info.base_name, ty.span())?;
         let node_msg = Ident::new(&format!("{}NodeMessage", info.base_name), ty.span());
-        let outlet_msg = Ident::new(&format!("{}OutletMessage", info.base_name), ty.span());
         self.claim_type(&node_msg.to_string(), ty.span())?;
-        self.claim_type(&outlet_msg.to_string(), ty.span())?;
 
         let index = self.layouts.len();
         let variant = Ident::new(&info.base_name, ty.span());
@@ -355,7 +336,6 @@ impl Builder {
             depth,
             variant: variant.clone(),
             node_msg: node_msg.clone(),
-            outlet_msg,
             layout_ty: ty.clone(),
             layout_module: info.module,
             layout_msg_ty: info.message_ty,
@@ -540,7 +520,7 @@ fn validate_params(
         if seen_params.insert(key.clone(), param.name.span()).is_some() {
             return Err(syn::Error::new(
                 param.name.span(),
-                format!("capture `{key}` is declared more than once in `params`"),
+                format!("capture `{key}` is declared more than once in the capture bindings"),
             ));
         }
     }
@@ -560,7 +540,7 @@ fn validate_params(
             return Err(syn::Error::new(
                 path.span(),
                 format!(
-                    "capture `{name}` in `{}` must be typed in `params {{ {name}: Type }}`",
+                    "capture `{name}` in `{}` must be typed as `({name}: Type)`",
                     pattern.as_str()
                 ),
             ));
@@ -573,7 +553,7 @@ fn validate_params(
             return Err(syn::Error::new(
                 param.name.span(),
                 format!(
-                    "catch-all capture `{key}` is implicitly typed as `PathTail` and must not be declared in `params`"
+                    "catch-all capture `{key}` is implicitly typed as `PathTail` and must not be declared in capture bindings"
                 ),
             ));
         }
@@ -611,58 +591,4 @@ fn append_guards(guards: &mut Vec<GuardRef>, attrs: &[GuardAttr]) {
             path: attr.path.clone(),
         });
     }
-}
-
-fn validate_domains(declarations: &[DomainDecl]) -> syn::Result<Vec<DomainInfo>> {
-    let mut domains = Vec::with_capacity(declarations.len());
-    let mut fields: HashMap<String, Span> = HashMap::new();
-    let mut modules: HashMap<String, Span> = HashMap::new();
-    for declaration in declarations {
-        let field_name = naming::ident_key(&declaration.field);
-        if fields
-            .insert(field_name.clone(), declaration.field.span())
-            .is_some()
-        {
-            return Err(syn::Error::new(
-                declaration.field.span(),
-                format!("domain field `{field_name}` is declared more than once"),
-            ));
-        }
-        if declaration.module.segments.is_empty() {
-            return Err(syn::Error::new(
-                declaration.span,
-                "domain declaration requires a module path",
-            ));
-        }
-        for segment in &declaration.module.segments {
-            if !matches!(segment.arguments, syn::PathArguments::None) {
-                return Err(syn::Error::new(
-                    segment.span(),
-                    "domain module path must not contain generic arguments",
-                ));
-            }
-        }
-        let module_key = naming::path_to_string(&declaration.module);
-        if modules
-            .insert(module_key.clone(), declaration.span)
-            .is_some()
-        {
-            return Err(syn::Error::new(
-                declaration.span,
-                format!("domain module `{module_key}` is declared more than once"),
-            ));
-        }
-        let variant = Ident::new(&naming::upper_camel(&field_name), declaration.field.span());
-        domains.push(DomainInfo {
-            field: declaration.field.clone(),
-            variant,
-            name: field_name,
-            state_ty: naming::append_path(&declaration.module, "State"),
-            message_ty: naming::append_path(&declaration.module, "Message"),
-            update_fn: naming::append_path(&declaration.module, "update"),
-            subscriptions_fn: naming::append_path(&declaration.module, "subscriptions"),
-            span: declaration.field.span(),
-        });
-    }
-    Ok(domains)
 }

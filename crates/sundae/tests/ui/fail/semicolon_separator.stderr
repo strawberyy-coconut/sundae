@@ -1,0 +1,5 @@
+error: route entries are separated by commas, not semicolons
+ --> tests/ui/fail/semicolon_separator.rs:4:22
+  |
+4 |     "/" => home::Page;
+  |                      ^

@@ -1,10 +1,9 @@
 error[E0277]: `()` is not a valid `view` output for a page or layout
-  --> tests/ui/fail/invalid_view_signature.rs:24:1
+  --> tests/ui/fail/invalid_view_signature.rs:26:1
    |
-24 | / sundae::routes! {
-25 | |     shared = Shared;
-26 | |     "/" => home::Page,
-27 | | }
+26 | / sundae::routes! {
+27 | |     "/" => home::Page,
+28 | | }
    | |_^ the trait `ViewOutput<_>` is not implemented for `()`
    |
    = note: `view` should return `sundae::View<Message>` (owned, no lifetime annotations) or borrowed `sundae::Element<'_, Message>`; build elements from iced widgets (for example `sundae::widget::text`) and finish with `.into()`

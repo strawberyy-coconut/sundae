@@ -3,9 +3,9 @@ use std::fmt;
 use iced_futures::Subscription;
 use iced_runtime::Task;
 
-use crate::{
-    Cmd, History, HistoryAction, HistoryEvent, Nav, NavAccumulator, OwnerMessage, UpstreamTarget,
-};
+use iced_futures::MaybeSend;
+
+use crate::{Cmd, History, HistoryAction, HistoryEvent, Nav, NavAccumulator, UpstreamTarget};
 
 /// Maximum number of synchronous ancestor-message waves in one root update.
 pub const MAX_UPSTREAM_WAVES: usize = 64;
@@ -94,37 +94,46 @@ pub fn drain_upstream_waves<U: UpstreamTarget>(
 /// The application boundary driven by [`run_turn`].
 ///
 /// Generated application glue implements this trait: it maps a root message or
-/// upstream message to the owning page, layout, or shared domain, invokes that
+/// upstream message to the owning page, layout, or root state scope, invokes that
 /// owner's update with extractors, and lifts the returned owner command into a
 /// command over the root message type. The fixture tests implement the same
 /// trait without any iced widgets or generated code.
+#[allow(clippy::type_complexity)]
 pub trait RuntimeApp: Sized {
     /// The generated route value type.
     type Route: PartialEq + 'static;
 
-    /// The app-level message type. Its associated upstream type is the closed
-    /// app-level upstream envelope and its route type is [`RuntimeApp::Route`].
-    type Message: OwnerMessage<Route = Self::Route>;
+    /// The closed app-level upstream message envelope.
+    type Upstream: UpstreamTarget + 'static;
+
+    /// The app-level message type.
+    type Message: MaybeSend + 'static;
 
     /// Owner names, innermost first, used in wave-limit diagnostics.
     fn owner_chain(&self) -> Vec<String>;
 
     /// Dispatch a root message to its owner, returning that owner's name for
     /// navigation conflict diagnostics along with the lifted command.
-    fn update(&mut self, message: Self::Message) -> (&'static str, Cmd<Self::Message>);
+    fn update(
+        &mut self,
+        message: Self::Message,
+    ) -> (
+        &'static str,
+        Cmd<Self::Message, Self::Upstream, Self::Route>,
+    );
 
     /// Deliver one upstream message to its owner and return the lifted command.
     fn deliver_upstream(
         &mut self,
-        upstream: <Self::Message as OwnerMessage>::Upstream,
-    ) -> Cmd<Self::Message>;
+        upstream: Self::Upstream,
+    ) -> Cmd<Self::Message, Self::Upstream, Self::Route>;
 
     /// Take commands produced by owner `init` functions while mounting.
     ///
     /// Generated runtimes surface their pending init commands here so one turn
     /// settles update and mount effects in the same order before collecting
     /// subscriptions.
-    fn take_init_commands(&mut self) -> Vec<Cmd<Self::Message>> {
+    fn take_init_commands(&mut self) -> Vec<Cmd<Self::Message, Self::Upstream, Self::Route>> {
         Vec::new()
     }
 
@@ -192,13 +201,13 @@ pub trait HostedApp: RuntimeApp + 'static {
 /// Tasks and subscriptions are returned only after the synchronous update, the
 /// ancestor wave drain, and navigation resolution have completed. The target
 /// starts `tasks` then `subscriptions` when it receives them from the runtime.
-pub struct TurnEffects<M: OwnerMessage> {
+pub struct TurnEffects<M> {
     tasks: Task<M>,
     subscriptions: Subscription<M>,
     history: Option<HistoryAction>,
 }
 
-impl<M: OwnerMessage> TurnEffects<M> {
+impl<M: 'static> TurnEffects<M> {
     /// Split the effects into the combined task and the subscription.
     pub fn into_parts(self) -> (Task<M>, Subscription<M>) {
         (self.tasks, self.subscriptions)
@@ -296,13 +305,17 @@ pub fn run_turn<A: RuntimeApp>(
 /// Absorb a batch of commands, drain the upstream messages they emit in
 /// synchronous waves, and fold every resulting task and navigation intent into
 /// the shared turn accumulators.
-pub(crate) fn settle_commands<M: OwnerMessage>(
-    commands: impl IntoIterator<Item = (Cmd<M>, &'static str)>,
+pub(crate) fn settle_commands<M: 'static, U, R>(
+    commands: impl IntoIterator<Item = (Cmd<M, U, R>, &'static str)>,
     owner_refs: &[&str],
-    navigation: &mut NavAccumulator<M::Route>,
+    navigation: &mut NavAccumulator<R>,
     tasks: &mut Vec<Task<M>>,
-    mut deliver: impl FnMut(M::Upstream) -> Cmd<M>,
-) -> Result<(), WaveLimitExceeded> {
+    mut deliver: impl FnMut(U) -> Cmd<M, U, R>,
+) -> Result<(), WaveLimitExceeded>
+where
+    U: UpstreamTarget,
+    R: PartialEq,
+{
     let mut upstream = Vec::new();
     for (command, emitter) in commands {
         upstream.extend(absorb(command, emitter, navigation, tasks));
@@ -346,12 +359,12 @@ pub(crate) fn settle_init_effects<A: RuntimeApp>(
     Ok(history)
 }
 
-fn absorb<M: OwnerMessage>(
-    command: Cmd<M>,
+fn absorb<M: 'static, U, R: PartialEq>(
+    command: Cmd<M, U, R>,
     emitter: &'static str,
-    navigation: &mut NavAccumulator<M::Route>,
+    navigation: &mut NavAccumulator<R>,
     tasks: &mut Vec<Task<M>>,
-) -> Vec<M::Upstream> {
+) -> Vec<U> {
     let (task, upstream, intent) = command.into_parts();
     if task.units() > 0 {
         tasks.push(task);

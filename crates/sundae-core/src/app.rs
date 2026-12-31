@@ -18,7 +18,7 @@ use crate::runtime::{
 };
 use crate::{
     Cmd, Guard, GuardResolution, HasLayout, History, HistoryAction, HistoryEvent, InstanceId,
-    InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, OwnerMessage, RouteChain, UpstreamTarget,
+    InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, RouteChain, UpstreamTarget,
     plan_transition, resolve_guards,
 };
 
@@ -29,6 +29,9 @@ pub trait AppRoute: Clone + PartialEq + 'static {
 
     /// The layout and page identity chain of this route.
     fn chain(&self) -> RouteChain;
+
+    /// Ordered guard paths attached to this route, outermost first.
+    fn guards(&self) -> &'static [&'static str];
 
     /// Ordered capture values used by `Path<T>` extraction.
     fn capture_values(&self) -> Vec<String>;
@@ -45,12 +48,11 @@ pub trait RouteTable<R> {
 
 /// The app-level message envelope shared by generated runtimes.
 ///
-/// `Root` carries UI wrapper messages, `Page` and `Layout` address task
-/// results to a live instance, and `Domain` carries shared-domain work.
-/// Generated route tables alias this type as `AppMessage`.
+/// `Ui` carries UI wrapper messages, `Page` and `Layout` address task results
+/// to a live instance, and `Shared` carries root state-scope work.
 pub enum RoutedMessage<R, P, L, D> {
     /// A message from the generated UI message wrappers.
-    Root(R),
+    Ui(R),
     /// An instance-addressed page task result.
     Page {
         /// Target page instance.
@@ -65,19 +67,8 @@ pub enum RoutedMessage<R, P, L, D> {
         /// Layout message payload.
         message: L,
     },
-    /// A shared-domain task result.
-    Domain(D),
-}
-
-impl<R, P, L, D> OwnerMessage for RoutedMessage<R, P, L, D>
-where
-    R: OwnerMessage,
-    P: MaybeSend + 'static,
-    L: MaybeSend + 'static,
-    D: MaybeSend + 'static,
-{
-    type Upstream = R::Upstream;
-    type Route = R::Route;
+    /// A root shared-state task result.
+    Shared(D),
 }
 
 /// The concrete app message type for an [`AppSpec`].
@@ -86,7 +77,7 @@ pub type AppMessageOf<S> = RoutedMessage<
     <S as AppSpec>::RootMessage,
     <S as AppSpec>::PageMessage,
     <S as AppSpec>::LayoutMessage,
-    <S as AppSpec>::DomainMessage,
+    <S as AppSpec>::SharedMessage,
 >;
 
 /// Target selected by a generated root UI message.
@@ -101,8 +92,8 @@ pub enum RootDispatch<P, L> {
 pub enum UpstreamParts<L, D> {
     /// An ancestor layout message.
     Layout(L),
-    /// A shared-domain message.
-    Domain(D),
+    /// A root shared-state message.
+    Shared(D),
 }
 
 /// Read-only extractor context for a route resolution or lifecycle call.
@@ -226,8 +217,9 @@ impl<S: AppSpec> HasRouteInfo for AppContext<'_, S> {
 }
 
 /// The app-specific adapter generated for one route table.
+#[allow(clippy::type_complexity)]
 pub trait AppSpec: Sized + 'static {
-    /// Application-composed shared state.
+    /// Application-composed root shared state.
     type Shared: Default + 'static;
     /// The generated typed route value.
     type Route: AppRoute;
@@ -238,13 +230,13 @@ pub trait AppSpec: Sized + 'static {
     /// The generated page state container.
     type PageState: 'static;
     /// The generated root UI message enum.
-    type RootMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
+    type RootMessage: MaybeSend + 'static;
     /// The generated page-owned message wrapper enum.
-    type PageMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
+    type PageMessage: MaybeSend + 'static;
     /// The generated layout-owned message wrapper enum.
-    type LayoutMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
-    /// The generated shared-domain message enum.
-    type DomainMessage: OwnerMessage<Upstream = Self::Upstream, Route = Self::Route>;
+    type LayoutMessage: MaybeSend + 'static;
+    /// The root state scope's own message enum.
+    type SharedMessage: MaybeSend + 'static;
     /// The generated app-level upstream enum.
     type Upstream: UpstreamTarget + 'static;
     /// The rendered view type for the current mount.
@@ -263,10 +255,10 @@ pub trait AppSpec: Sized + 'static {
         message: Self::RootMessage,
     ) -> RootDispatch<Self::PageMessage, Self::LayoutMessage>;
 
-    /// Split one upstream message into a layout or domain payload.
+    /// Split one upstream message into a layout or root-state payload.
     fn split_upstream(
         upstream: Self::Upstream,
-    ) -> UpstreamParts<Self::LayoutMessage, Self::DomainMessage>;
+    ) -> UpstreamParts<Self::LayoutMessage, Self::SharedMessage>;
 
     /// Evaluate the guards attached to `route`.
     fn evaluate_guard(route: &Self::Route, context: &AppContext<'_, Self>) -> Guard<Self::Route>;
@@ -275,13 +267,19 @@ pub trait AppSpec: Sized + 'static {
     fn init_layout(
         node_id: u32,
         context: &AppContext<'_, Self>,
-    ) -> (Self::LayoutState, Cmd<Self::LayoutMessage>);
+    ) -> (
+        Self::LayoutState,
+        Cmd<Self::LayoutMessage, Self::Upstream, Self::Route>,
+    );
 
     /// Initialize the page selected by `route`.
     fn init_page(
         route: &Self::Route,
         context: &AppContext<'_, Self>,
-    ) -> (Self::PageState, Cmd<Self::PageMessage>);
+    ) -> (
+        Self::PageState,
+        Cmd<Self::PageMessage, Self::Upstream, Self::Route>,
+    );
 
     /// Update the mounted page with one page message, returning the page's
     /// owner name for conflict diagnostics and its command, if any.
@@ -289,7 +287,10 @@ pub trait AppSpec: Sized + 'static {
         state: &mut Self::PageState,
         message: Self::PageMessage,
         context: &AppContext<'_, Self>,
-    ) -> (&'static str, Option<Cmd<Self::PageMessage>>);
+    ) -> (
+        &'static str,
+        Option<Cmd<Self::PageMessage, Self::Upstream, Self::Route>>,
+    );
 
     /// Locate the mounted layout targeted by `message`.
     fn layout_index_for_message(
@@ -303,13 +304,19 @@ pub trait AppSpec: Sized + 'static {
         state: &mut Self::LayoutState,
         message: Self::LayoutMessage,
         context: &AppContext<'_, Self>,
-    ) -> (&'static str, Option<Cmd<Self::LayoutMessage>>);
+    ) -> (
+        &'static str,
+        Option<Cmd<Self::LayoutMessage, Self::Upstream, Self::Route>>,
+    );
 
-    /// Update one shared domain and return the domain's owner name.
-    fn update_domain(
+    /// Update the root shared state scope and return its owner name.
+    fn update_shared(
         shared: &mut Self::Shared,
-        message: Self::DomainMessage,
-    ) -> (&'static str, Cmd<Self::DomainMessage>);
+        message: Self::SharedMessage,
+    ) -> (
+        &'static str,
+        Cmd<Self::SharedMessage, Self::Upstream, Self::Route>,
+    );
 
     /// Build the active page's subscription.
     fn subscribe_page(
@@ -323,8 +330,8 @@ pub trait AppSpec: Sized + 'static {
         context: &AppContext<'_, Self>,
     ) -> Subscription<Self::LayoutMessage>;
 
-    /// Build the persistent shared-domain subscriptions.
-    fn subscribe_domains(shared: &Self::Shared) -> Subscription<Self::DomainMessage>;
+    /// Build the persistent root shared-state subscriptions.
+    fn subscribe_shared(shared: &Self::Shared) -> Subscription<Self::SharedMessage>;
 
     /// Render the active page and layout chain.
     fn view<'a>(runtime: &'a Runtime<Self>) -> Option<Self::View<'a>>
@@ -349,7 +356,7 @@ pub struct Runtime<S: AppSpec> {
     routes: S::Routes,
     guard_loop: Option<Vec<S::Route>>,
     pending_tasks: Vec<Task<AppMessageOf<S>>>,
-    pending_init: Vec<Cmd<AppMessageOf<S>>>,
+    pending_init: Vec<Cmd<AppMessageOf<S>, S::Upstream, S::Route>>,
     pending_history: Option<HistoryAction>,
 }
 
@@ -703,12 +710,13 @@ impl<S: AppSpec> Runtime<S> {
         }
     }
 
+    #[allow(clippy::type_complexity)]
     fn dispatch_message(
         &mut self,
         message: AppMessageOf<S>,
-    ) -> (&'static str, Cmd<AppMessageOf<S>>) {
+    ) -> (&'static str, Cmd<AppMessageOf<S>, S::Upstream, S::Route>) {
         match message {
-            RoutedMessage::Root(root) => match S::split_root(root) {
+            RoutedMessage::Ui(root) => match S::split_root(root) {
                 RootDispatch::Page(message) => self.dispatch_page_message(message),
                 RootDispatch::Layout(message) => self.dispatch_layout_message(message),
             },
@@ -731,17 +739,18 @@ impl<S: AppSpec> Runtime<S> {
                     ("layout", Cmd::none())
                 }
             }
-            RoutedMessage::Domain(message) => {
-                let (owner, command) = S::update_domain(&mut self.shared, message);
-                (owner, address_domain::<S>(command))
+            RoutedMessage::Shared(message) => {
+                let (owner, command) = S::update_shared(&mut self.shared, message);
+                (owner, address_shared::<S>(command))
             }
         }
     }
 
+    #[allow(clippy::type_complexity)]
     fn dispatch_page_message(
         &mut self,
         message: S::PageMessage,
-    ) -> (&'static str, Cmd<AppMessageOf<S>>) {
+    ) -> (&'static str, Cmd<AppMessageOf<S>, S::Upstream, S::Route>) {
         let Some(route) = self.route.clone() else {
             return ("page", Cmd::none());
         };
@@ -769,10 +778,11 @@ impl<S: AppSpec> Runtime<S> {
         )
     }
 
+    #[allow(clippy::type_complexity)]
     fn dispatch_layout_message(
         &mut self,
         message: S::LayoutMessage,
-    ) -> (&'static str, Cmd<AppMessageOf<S>>) {
+    ) -> (&'static str, Cmd<AppMessageOf<S>, S::Upstream, S::Route>) {
         let Some(route) = self.route.clone() else {
             return ("layout", Cmd::none());
         };
@@ -827,7 +837,7 @@ impl<S: AppSpec> Runtime<S> {
                 ));
             }
         }
-        subscriptions.push(address_domain_subscription::<S>(S::subscribe_domains(
+        subscriptions.push(address_shared_subscription::<S>(S::subscribe_shared(
             &self.shared,
         )));
         Subscription::batch(subscriptions)
@@ -836,20 +846,22 @@ impl<S: AppSpec> Runtime<S> {
 
 fn address_page<S: AppSpec>(
     target: InstanceId,
-    command: Cmd<S::PageMessage>,
-) -> Cmd<AppMessageOf<S>> {
+    command: Cmd<S::PageMessage, S::Upstream, S::Route>,
+) -> Cmd<AppMessageOf<S>, S::Upstream, S::Route> {
     command.map_message(move |message| RoutedMessage::Page { target, message })
 }
 
 fn address_layout<S: AppSpec>(
     target: InstanceId,
-    command: Cmd<S::LayoutMessage>,
-) -> Cmd<AppMessageOf<S>> {
+    command: Cmd<S::LayoutMessage, S::Upstream, S::Route>,
+) -> Cmd<AppMessageOf<S>, S::Upstream, S::Route> {
     command.map_message(move |message| RoutedMessage::Layout { target, message })
 }
 
-fn address_domain<S: AppSpec>(command: Cmd<S::DomainMessage>) -> Cmd<AppMessageOf<S>> {
-    command.map_message(RoutedMessage::Domain)
+fn address_shared<S: AppSpec>(
+    command: Cmd<S::SharedMessage, S::Upstream, S::Route>,
+) -> Cmd<AppMessageOf<S>, S::Upstream, S::Route> {
+    command.map_message(RoutedMessage::Shared)
 }
 
 fn address_page_subscription<S: AppSpec>(
@@ -870,10 +882,10 @@ fn address_layout_subscription<S: AppSpec>(
         .map(|(target, message)| RoutedMessage::Layout { target, message })
 }
 
-fn address_domain_subscription<S: AppSpec>(
-    subscription: Subscription<S::DomainMessage>,
+fn address_shared_subscription<S: AppSpec>(
+    subscription: Subscription<S::SharedMessage>,
 ) -> Subscription<AppMessageOf<S>> {
-    subscription.map(RoutedMessage::Domain)
+    subscription.map(RoutedMessage::Shared)
 }
 
 impl<S: AppSpec> HasShared for Runtime<S> {
@@ -916,6 +928,7 @@ impl<S: AppSpec> HasRouteInfo for Runtime<S> {
 
 impl<S: AppSpec> RuntimeApp for Runtime<S> {
     type Route = S::Route;
+    type Upstream = S::Upstream;
     type Message = AppMessageOf<S>;
 
     fn owner_chain(&self) -> Vec<String> {
@@ -925,21 +938,27 @@ impl<S: AppSpec> RuntimeApp for Runtime<S> {
             .collect()
     }
 
-    fn update(&mut self, message: AppMessageOf<S>) -> (&'static str, Cmd<AppMessageOf<S>>) {
+    fn update(
+        &mut self,
+        message: AppMessageOf<S>,
+    ) -> (&'static str, Cmd<AppMessageOf<S>, S::Upstream, S::Route>) {
         self.dispatch_message(message)
     }
 
-    fn deliver_upstream(&mut self, upstream: S::Upstream) -> Cmd<AppMessageOf<S>> {
+    fn deliver_upstream(
+        &mut self,
+        upstream: S::Upstream,
+    ) -> Cmd<AppMessageOf<S>, S::Upstream, S::Route> {
         match S::split_upstream(upstream) {
             UpstreamParts::Layout(message) => self.dispatch_layout_message(message).1,
-            UpstreamParts::Domain(message) => {
-                let (_, command) = S::update_domain(&mut self.shared, message);
-                address_domain::<S>(command)
+            UpstreamParts::Shared(message) => {
+                let (_, command) = S::update_shared(&mut self.shared, message);
+                address_shared::<S>(command)
             }
         }
     }
 
-    fn take_init_commands(&mut self) -> Vec<Cmd<AppMessageOf<S>>> {
+    fn take_init_commands(&mut self) -> Vec<Cmd<AppMessageOf<S>, S::Upstream, S::Route>> {
         std::mem::take(&mut self.pending_init)
     }
 
@@ -1046,24 +1065,31 @@ impl<T: AppHandle> HasRouteInfo for T {
 
 impl<T: AppHandle> RuntimeApp for T {
     type Route = <T::Spec as AppSpec>::Route;
+    type Upstream = <T::Spec as AppSpec>::Upstream;
     type Message = AppMessageOf<T::Spec>;
 
     fn owner_chain(&self) -> Vec<String> {
         <Runtime<T::Spec> as RuntimeApp>::owner_chain(&**self)
     }
 
-    fn update(&mut self, message: Self::Message) -> (&'static str, Cmd<Self::Message>) {
+    fn update(
+        &mut self,
+        message: Self::Message,
+    ) -> (
+        &'static str,
+        Cmd<Self::Message, Self::Upstream, Self::Route>,
+    ) {
         <Runtime<T::Spec> as RuntimeApp>::update(&mut **self, message)
     }
 
     fn deliver_upstream(
         &mut self,
-        upstream: <Self::Message as OwnerMessage>::Upstream,
-    ) -> Cmd<Self::Message> {
+        upstream: Self::Upstream,
+    ) -> Cmd<Self::Message, Self::Upstream, Self::Route> {
         <Runtime<T::Spec> as RuntimeApp>::deliver_upstream(&mut **self, upstream)
     }
 
-    fn take_init_commands(&mut self) -> Vec<Cmd<Self::Message>> {
+    fn take_init_commands(&mut self) -> Vec<Cmd<Self::Message, Self::Upstream, Self::Route>> {
         <Runtime<T::Spec> as RuntimeApp>::take_init_commands(&mut **self)
     }
 

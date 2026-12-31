@@ -1,7 +1,7 @@
 fn main() {}
 
 sundae::routes! {
-    scope "/users/{id}" {
+    "/users/{id}" {
         "/" => home::Page,
     }
 }

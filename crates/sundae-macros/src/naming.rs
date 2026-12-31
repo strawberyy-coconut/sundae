@@ -101,18 +101,6 @@ pub(crate) fn append_path(path: &Path, segment: &str) -> Path {
     result
 }
 
-pub(crate) fn upper_camel(name: &str) -> String {
-    let mut out = String::new();
-    for part in name.split('_') {
-        let mut chars = part.chars();
-        if let Some(first) = chars.next() {
-            out.extend(first.to_uppercase());
-            out.push_str(chars.as_str());
-        }
-    }
-    out
-}
-
 pub(crate) fn snake_case(name: &str) -> String {
     let mut out = String::new();
     for (index, character) in name.chars().enumerate() {

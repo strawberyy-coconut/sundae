@@ -8,6 +8,5 @@ pub mod home {
 }
 
 sundae::routes! {
-    shared = Shared;
     "/" => home::Page,
 }

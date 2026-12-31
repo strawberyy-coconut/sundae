@@ -1,7 +1,9 @@
 //! `/notes/{id}` — note detail page.
 
 use sundae::widget::{button, column, container, row, text};
-use sundae::{Cmd, Path, Subscription, View};
+use sundae::{Path, Subscription, View};
+
+use crate::routes::Cmd;
 
 use crate::routes::Route;
 use crate::routes::domains::notebook;
@@ -26,9 +28,13 @@ pub fn init(id: Path<u64>) -> (Page, Cmd<Message>) {
 
 pub fn update(state: &mut Page, message: Message, _notebook: notebook::View<'_>) -> Cmd<Message> {
     match message {
-        Message::TogglePin => Cmd::send(notebook::Message::TogglePin(state.id)),
+        Message::TogglePin => Cmd::send(crate::routes::state::Message::Notebook(
+            notebook::Message::TogglePin(state.id),
+        )),
         Message::Delete => Cmd::batch([
-            Cmd::send(notebook::Message::Delete(state.id)),
+            Cmd::send(crate::routes::state::Message::Notebook(
+                notebook::Message::Delete(state.id),
+            )),
             Cmd::push(Route::LibraryPage),
         ]),
         Message::Back => Cmd::push(Route::LibraryPage),

@@ -3,7 +3,7 @@ mod support;
 #[cfg(debug_assertions)]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use sundae_core::{Cmd, Nav, OwnerMessage, Task, UpstreamTarget};
+use sundae_core::{Cmd, Nav, Task, UpstreamTarget};
 use support::collect_task;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,12 +61,7 @@ impl UpstreamTarget for Upstream {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Msg(u32);
 
-impl OwnerMessage for Msg {
-    type Upstream = Upstream;
-    type Route = Route;
-}
-
-type TestCmd = Cmd<Msg>;
+type TestCmd = Cmd<Msg, Upstream, Route>;
 
 #[test]
 fn none_has_no_effects_and_constructors_fill_one_channel() {
@@ -257,18 +252,13 @@ impl UpstreamTarget for RootUpstream {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct RootMsg(u32);
 
-impl OwnerMessage for RootMsg {
-    type Upstream = RootUpstream;
-    type Route = RootRoute;
-}
-
 #[test]
 fn map_owner_lifts_every_channel() {
     let command = TestCmd::push(Route::Home)
         .with_task(Task::done(Msg(7)))
         .with_upstream(Upstream::Shared(SharedMsg::A));
 
-    let mapped: Cmd<RootMsg> = command.map_owner(
+    let mapped: Cmd<RootMsg, RootUpstream, RootRoute> = command.map_owner(
         |message| RootMsg(message.0 + 1),
         RootUpstream::Lifted,
         |navigation| {

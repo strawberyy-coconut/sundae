@@ -1,21 +1,14 @@
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::TokenStream;
 use quote::quote;
 
-use crate::naming;
-use crate::validate::{
-    ChildPayload, FieldType, LayoutInfo, LayoutKey, MsgChild, PageKey, RouteInfo, Table,
-};
+use crate::validate::{ChildPayload, FieldType, LayoutInfo, MsgChild, RouteInfo, Table};
 
 pub(crate) fn expand(table: &Table, facade: &TokenStream) -> TokenStream {
     let route_enum = expand_route_enum(table, facade);
     let route_impl = expand_route_impl(table, facade);
     let routes_struct = expand_routes_struct(table, facade);
-    let runtime_enabled = table.shared.is_some();
-    let layout_items = table
-        .layouts
-        .iter()
-        .map(|layout| expand_layout(layout, runtime_enabled));
-    let root_message = expand_root_message(table, runtime_enabled);
+    let layout_items = table.layouts.iter().map(expand_layout);
+    let root_message = expand_root_message(table);
     let guard_assertion = if table.guard_paths.is_empty() {
         TokenStream::new()
     } else {
@@ -29,22 +22,25 @@ pub(crate) fn expand(table: &Table, facade: &TokenStream) -> TokenStream {
             };
         }
     };
-
-    let guard_alias = quote! {
-        /// The guard outcome type specialized to this table's generated `Route`.
-        pub type Guard = #facade::Guard<Route>;
-    };
     let runtime = crate::runtime::expand_runtime(table, facade);
 
     quote! {
-        #guard_alias
-        #route_enum
-        #route_impl
-        #routes_struct
-        #(#layout_items)*
-        #root_message
-        #guard_assertion
-        #runtime
+        #[doc(hidden)]
+        pub mod __sundae {
+            #![allow(unreachable_code)]
+            #[allow(unused_imports)]
+            use super::*;
+
+            #route_enum
+            #route_impl
+            #routes_struct
+            #(#layout_items)*
+            #root_message
+            #guard_assertion
+            #runtime
+        }
+
+        pub use __sundae::{App, AppMessage, Cmd, Route};
     }
 }
 
@@ -92,7 +88,7 @@ fn field_type_tokens(field: &crate::validate::RouteField, facade: &TokenStream) 
     }
 }
 
-fn expand_route_impl(table: &Table, facade: &TokenStream) -> TokenStream {
+fn expand_route_impl(table: &Table, _facade: &TokenStream) -> TokenStream {
     let path_arms = table.routes.iter().map(|route| {
         let pattern = route_pattern(route);
         let body = if route.fields.is_empty() {
@@ -112,7 +108,7 @@ fn expand_route_impl(table: &Table, facade: &TokenStream) -> TokenStream {
                     .iter()
                     .map(|(name, value)| (*name, value.as_str()))
                     .collect();
-                let __pattern = #facade::__private::Pattern::parse(#full_path)
+                let __pattern = #_facade::__private::Pattern::parse(#full_path)
                     .expect("routes! validated pattern");
                 __pattern
                     .reverse(&__borrowed)
@@ -120,38 +116,6 @@ fn expand_route_impl(table: &Table, facade: &TokenStream) -> TokenStream {
             })
         };
         quote!(#pattern => #body)
-    });
-
-    let chain_arms = table.routes.iter().map(|route| {
-        let pattern = route_pattern(route);
-        let layout_keys = route
-            .layout_chain
-            .iter()
-            .map(|key| layout_key_tokens(key, facade));
-        let layouts = if route.layout_chain.is_empty() {
-            quote!(::std::iter::empty::<#facade::__private::InstanceKey>())
-        } else {
-            quote!([#(#layout_keys),*])
-        };
-        let page_key = page_key_tokens(&route.page_key, facade);
-        quote! {
-            #pattern => #facade::__private::RouteChain::new(#layouts, #page_key)
-        }
-    });
-
-    let guard_arms = table.routes.iter().map(|route| {
-        let variant = &route.variant;
-        let pattern = if route.fields.is_empty() {
-            quote!(Route::#variant)
-        } else {
-            quote!(Route::#variant { .. })
-        };
-        if route.guards.is_empty() {
-            quote!(#pattern => &[])
-        } else {
-            let guards = route.guards.iter().map(String::as_str);
-            quote!(#pattern => &[#(#guards),*])
-        }
     });
 
     let type_assertions = table.routes.iter().map(|route| {
@@ -175,56 +139,7 @@ fn expand_route_impl(table: &Table, facade: &TokenStream) -> TokenStream {
                     #(#path_arms),*
                 }
             }
-
-            pub fn chain(&self) -> #facade::__private::RouteChain {
-                match self {
-                    #(#chain_arms),*
-                }
-            }
-
-            pub fn guards(&self) -> &'static [&'static str] {
-                match self {
-                    #(#guard_arms),*
-                }
-            }
         }
-    }
-}
-
-fn capture_tokens(name: &str, facade: &TokenStream) -> TokenStream {
-    let ident = naming::capture_ident(name, Span::call_site()).expect("validated capture name");
-    let name = name.to_owned();
-    quote!(#facade::__private::Capture::new(#name, #ident.to_string()))
-}
-
-fn captures_expr(captures: &[String], facade: &TokenStream) -> TokenStream {
-    if captures.is_empty() {
-        quote!(::std::iter::empty::<#facade::__private::Capture>())
-    } else {
-        let captures = captures.iter().map(|name| capture_tokens(name, facade));
-        quote!([#(#captures),*])
-    }
-}
-
-fn layout_key_tokens(key: &LayoutKey, facade: &TokenStream) -> TokenStream {
-    let node_id = key.node_id;
-    let captures = captures_expr(&key.captures, facade);
-    quote! {
-        #facade::__private::InstanceKey::new(
-            #facade::__private::NodeId::new(#node_id),
-            #captures,
-        )
-    }
-}
-
-fn page_key_tokens(key: &PageKey, facade: &TokenStream) -> TokenStream {
-    let node_id = key.node_id;
-    let captures = captures_expr(&key.captures, facade);
-    quote! {
-        #facade::__private::InstanceKey::new(
-            #facade::__private::NodeId::new(#node_id),
-            #captures,
-        )
     }
 }
 
@@ -321,9 +236,8 @@ fn child_payload_ty(child: &MsgChild) -> TokenStream {
     }
 }
 
-fn expand_layout(layout: &LayoutInfo, runtime_enabled: bool) -> TokenStream {
+fn expand_layout(layout: &LayoutInfo) -> TokenStream {
     let node = &layout.node_msg;
-    let outlet = &layout.outlet_msg;
     let layout_ty = &layout.layout_ty;
     let layout_message = &layout.layout_msg_ty;
     let owner = layout.owner_name.as_str();
@@ -334,7 +248,7 @@ fn expand_layout(layout: &LayoutInfo, runtime_enabled: bool) -> TokenStream {
         quote!(#variant(#payload))
     });
 
-    let outlet_owner_arms = layout.children.iter().map(|child| {
+    let owner_arms = layout.children.iter().map(|child| {
         let variant = &child.variant;
         match &child.payload {
             ChildPayload::Page { owner_name, .. } => {
@@ -347,7 +261,6 @@ fn expand_layout(layout: &LayoutInfo, runtime_enabled: bool) -> TokenStream {
         }
     });
 
-    let clone_derive = runtime_enabled.then(|| quote!(#[derive(Clone)]));
     quote! {
         const _: () = {
             #[allow(dead_code)]
@@ -356,32 +269,18 @@ fn expand_layout(layout: &LayoutInfo, runtime_enabled: bool) -> TokenStream {
             }
         };
 
-        #clone_derive
-        #[allow(clippy::enum_variant_names)]
-        pub enum #outlet {
-            #(#variants),*
-        }
-
-        impl #outlet {
-            pub fn owner_name(&self) -> &'static str {
-                match self {
-                    #(#outlet_owner_arms),*
-                }
-            }
-        }
-
-        #clone_derive
+        #[derive(Clone)]
         #[allow(clippy::enum_variant_names)]
         pub enum #node {
             Layout(#layout_message),
-            Outlet(#outlet),
+            #(#variants),*
         }
 
         impl #node {
             pub fn owner_name(&self) -> &'static str {
                 match self {
                     Self::Layout(_) => #owner,
-                    Self::Outlet(__message) => __message.owner_name(),
+                    #(#owner_arms),*
                 }
             }
         }
@@ -391,16 +290,10 @@ fn expand_layout(layout: &LayoutInfo, runtime_enabled: bool) -> TokenStream {
                 Self::Layout(__message)
             }
         }
-
-        impl ::std::convert::From<#outlet> for #node {
-            fn from(__message: #outlet) -> Self {
-                Self::Outlet(__message)
-            }
-        }
     }
 }
 
-fn expand_root_message(table: &Table, runtime_enabled: bool) -> TokenStream {
+fn expand_root_message(table: &Table) -> TokenStream {
     let variants = table.root_children.iter().map(|child| {
         let variant = &child.variant;
         let payload = child_payload_ty(child);
@@ -420,9 +313,8 @@ fn expand_root_message(table: &Table, runtime_enabled: bool) -> TokenStream {
         }
     });
 
-    let clone_derive = runtime_enabled.then(|| quote!(#[derive(Clone)]));
     quote! {
-        #clone_derive
+        #[derive(Clone)]
         #[allow(clippy::enum_variant_names)]
         pub enum RootMessage {
             #(#variants),*
@@ -435,6 +327,5 @@ fn expand_root_message(table: &Table, runtime_enabled: bool) -> TokenStream {
                 }
             }
         }
-
     }
 }

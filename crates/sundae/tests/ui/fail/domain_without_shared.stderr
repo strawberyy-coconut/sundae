@@ -1,5 +1,0 @@
-error: domain declarations require a top-level `shared = Type;` declaration
- --> tests/ui/fail/domain_without_shared.rs:4:5
-  |
-4 |     domain session = session;
-  |     ^^^^^^

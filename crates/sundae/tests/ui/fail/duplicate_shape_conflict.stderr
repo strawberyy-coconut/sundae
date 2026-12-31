@@ -1,5 +1,5 @@
 error: route `/users/{name}` conflicts with earlier route `/users/{id}`
  --> tests/ui/fail/duplicate_shape_conflict.rs:6:9
   |
-6 |         "/{name}" params { name: UserName } => users::ByName,
+6 |         "/{name}" (name: UserName) => users::ByName,
   |         ^^^^^^^^^

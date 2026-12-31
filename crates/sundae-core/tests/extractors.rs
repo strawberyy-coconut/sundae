@@ -8,9 +8,10 @@ use std::marker::PhantomData;
 
 use serde::Deserialize;
 use sundae_core::{
-    Cmd, Extractor, FromRef, Guard, GuardResolution, HasCaptures, HasLayout, HasPathTail, HasQuery,
-    HasRouteInfo, HasShared, LayoutOwner, OwnerMessage, Path, Query, QueryError, RouteInfo, Scope,
-    UpstreamTarget, call_guard, call_init, call_update, call_view, resolve_guards,
+    Cmd as CoreCmd, Extractor, FromRef, Guard, GuardResolution, HasCaptures, HasLayout,
+    HasPathTail, HasQuery, HasRouteInfo, HasShared, LayoutOwner, Path, Query, QueryError,
+    RouteInfo, Scope, UpstreamTarget, call_guard, call_init, call_update, call_view,
+    resolve_guards,
 };
 use sundae_routing::PathTail;
 
@@ -45,6 +46,8 @@ impl From<TabsMsg> for Upstream {
     }
 }
 
+type Cmd<M> = CoreCmd<M, Upstream, Route>;
+
 impl UpstreamTarget for Upstream {
     fn target_rank(&self) -> u32 {
         1
@@ -53,11 +56,6 @@ impl UpstreamTarget for Upstream {
     fn target_name(&self) -> &'static str {
         "tabs"
     }
-}
-
-impl OwnerMessage for PageMsg {
-    type Upstream = Upstream;
-    type Route = Route;
 }
 
 #[derive(Debug)]

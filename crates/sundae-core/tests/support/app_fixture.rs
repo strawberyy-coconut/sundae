@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use futures::channel::oneshot;
 use sundae_core::{
-    Cmd, HistoryAction, InstanceId, InstanceIdAllocator, Nav, OwnerMessage, RuntimeApp,
-    Subscription, Task, UpstreamTarget,
+    Cmd as CoreCmd, HistoryAction, InstanceId, InstanceIdAllocator, Nav, RuntimeApp, Subscription,
+    Task, UpstreamTarget,
 };
 
 /// A test-owned stand-in for a platform HTTP client.
@@ -185,20 +185,7 @@ pub enum AppMessage {
     Cache(CacheMsg),
 }
 
-macro_rules! impl_owner_message {
-    ($message:ty) => {
-        impl OwnerMessage for $message {
-            type Upstream = Upstream;
-            type Route = Route;
-        }
-    };
-}
-
-impl_owner_message!(PageMsg);
-impl_owner_message!(LayoutMsg);
-impl_owner_message!(SessionMsg);
-impl_owner_message!(CacheMsg);
-impl_owner_message!(AppMessage);
+pub type Cmd<M> = CoreCmd<M, Upstream, Route>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionState {
@@ -471,6 +458,7 @@ impl FixtureApp {
 
 impl RuntimeApp for FixtureApp {
     type Route = Route;
+    type Upstream = Upstream;
     type Message = AppMessage;
 
     fn owner_chain(&self) -> Vec<String> {

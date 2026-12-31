@@ -1,5 +1,6 @@
 use std::fmt;
 
+use sundae::__private::AppRoute;
 use sundae::{Capture, MatchError, PathError, PathTail, plan_transition};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -16,93 +17,247 @@ mod app {
 
     use super::UserId;
 
+    macro_rules! page_impl {
+        ($page:ty, $cmd:ident) => {
+            pub fn view(_state: &$page) -> sundae::View<Message> {
+                sundae::widget::text("").into()
+            }
+            pub fn subscriptions(_state: &$page) -> sundae::Subscription<Message> {
+                sundae::Subscription::none()
+            }
+            pub fn update(_state: &mut $page, _message: Message) -> $cmd<Message> {
+                $cmd::none()
+            }
+        };
+    }
+
+    macro_rules! layout_impl {
+        ($layout:ty, $ctor:expr, $cmd:ident) => {
+            impl sundae::LayoutOwner for $layout {
+                type Message = Message;
+                type View<'a> = ();
+                fn view<'a>(_state: &'a Self) -> Self::View<'a> {}
+            }
+            pub fn init() -> ($layout, $cmd<Message>) {
+                ($ctor, $cmd::none())
+            }
+            pub fn update(_state: &mut $layout, _message: Message) -> $cmd<Message> {
+                $cmd::none()
+            }
+            pub fn subscriptions(_state: &$layout) -> sundae::Subscription<Message> {
+                sundae::Subscription::none()
+            }
+            pub fn view<M: From<Message> + Clone + 'static>(
+                _state: &$layout,
+                outlet: sundae::View<M>,
+            ) -> sundae::View<M> {
+                outlet
+            }
+        };
+    }
+
     pub mod shell {
+        use super::Cmd;
         pub struct Shell;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             ToggleSidebar,
         }
+        layout_impl!(Shell, Shell, Cmd);
     }
 
     pub mod home {
+        use super::Cmd;
         pub struct Page;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             Clicked,
+        }
+        page_impl!(Page, Cmd);
+        pub fn init() -> (Page, Cmd<Message>) {
+            (Page, Cmd::none())
         }
     }
 
     pub mod users {
+        use super::Cmd;
         pub struct Layout;
-        pub struct Index;
-        pub struct About;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             Expand,
             View,
             Open,
         }
-        pub fn require_authenticated() {}
+        layout_impl!(Layout, Layout, Cmd);
+        pub fn require_authenticated() -> sundae::Guard<super::Route> {
+            sundae::Guard::Allow
+        }
+
+        pub mod index {
+            use super::super::Cmd;
+            pub struct Index;
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum Message {
+                View,
+            }
+            page_impl!(Index, Cmd);
+            pub fn init() -> (Index, Cmd<Message>) {
+                (Index, Cmd::none())
+            }
+        }
+
+        pub mod about {
+            use super::super::Cmd;
+            pub struct About;
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum Message {
+                Open,
+            }
+            page_impl!(About, Cmd);
+            pub fn init() -> (About, Cmd<Message>) {
+                (About, Cmd::none())
+            }
+        }
     }
 
     pub mod user_tabs {
+        use super::Cmd;
         pub struct Layout;
-        pub struct Overview;
-        pub struct Posts;
-        pub struct Settings;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             Select,
-            Overview,
-            Publish,
-            Save,
+        }
+        layout_impl!(Layout, Layout, Cmd);
+
+        pub mod overview {
+            use super::super::Cmd;
+            pub struct Overview;
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum Message {
+                Select,
+            }
+            page_impl!(Overview, Cmd);
+            pub fn init() -> (Overview, Cmd<Message>) {
+                (Overview, Cmd::none())
+            }
+        }
+
+        pub mod posts {
+            use super::super::Cmd;
+            pub struct Posts;
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum Message {
+                Publish,
+            }
+            page_impl!(Posts, Cmd);
+            pub fn init() -> (Posts, Cmd<Message>) {
+                (Posts, Cmd::none())
+            }
+        }
+
+        pub mod settings {
+            use super::super::Cmd;
+            pub struct Settings;
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum Message {
+                Save,
+            }
+            page_impl!(Settings, Cmd);
+            pub fn init() -> (Settings, Cmd<Message>) {
+                (Settings, Cmd::none())
+            }
         }
     }
 
     pub mod user_billing {
+        use super::Cmd;
         pub struct Page;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             Pay,
+        }
+        page_impl!(Page, Cmd);
+        pub fn init() -> (Page, Cmd<Message>) {
+            (Page, Cmd::none())
         }
     }
 
     pub mod auth {
+        use super::Cmd;
         pub struct Layout;
-        pub struct Login;
-        pub struct Register;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             Close,
-            Submit,
-            Register,
         }
-        pub fn require_signed_out() {}
+        layout_impl!(Layout, Layout, Cmd);
+        pub fn require_signed_out() -> sundae::Guard<super::Route> {
+            sundae::Guard::Allow
+        }
+
+        pub mod login {
+            use super::super::Cmd;
+            pub struct Login;
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum Message {
+                Submit,
+            }
+            page_impl!(Login, Cmd);
+            pub fn init() -> (Login, Cmd<Message>) {
+                (Login, Cmd::none())
+            }
+        }
+
+        pub mod register {
+            use super::super::Cmd;
+            pub struct Register;
+            #[derive(Clone, Debug, PartialEq, Eq)]
+            pub enum Message {
+                Register,
+            }
+            page_impl!(Register, Cmd);
+            pub fn init() -> (Register, Cmd<Message>) {
+                (Register, Cmd::none())
+            }
+        }
     }
 
     pub mod files {
+        use super::Cmd;
         pub struct Page;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             Refresh,
         }
+        page_impl!(Page, Cmd);
+        pub fn init() -> (Page, Cmd<Message>) {
+            (Page, Cmd::none())
+        }
     }
 
-    pub fn require_self() {}
+    pub fn require_self() -> sundae::Guard<super::Route> {
+        sundae::Guard::Allow
+    }
 
     sundae::routes! {
         layout shell::Shell {
             "/" => home::Page,
-            scope "/users" [guard = users::require_authenticated] {
+            "/users" [guard = users::require_authenticated] {
                 layout users::Layout {
-                    "/" => users::Index,
-                    scope "/{id}" params { id: UserId } {
+                    "/" => users::index::Index,
+                    "/{id}" (id: UserId) {
                         layout user_tabs::Layout {
-                            "/" => user_tabs::Overview,
-                            "/posts" => user_tabs::Posts,
-                            "/settings" [guard = require_self] => user_tabs::Settings,
+                            "/" => user_tabs::overview::Overview,
+                            "/posts" => user_tabs::posts::Posts,
+                            "/settings" [guard = require_self] => user_tabs::settings::Settings,
                         }
                         "/billing" => user_billing::Page,
                     }
                 }
-                "/about" => users::About,
+                "/about" => users::about::About,
             }
             layout auth::Layout [guard = auth::require_signed_out] {
-                "/login" => auth::Login,
-                "/register" => auth::Register,
+                "/login" => auth::login::Login,
+                "/register" => auth::register::Register,
             }
             "/files/{*rest}" => files::Page,
         }
@@ -112,33 +267,65 @@ mod app {
 mod no_root {
     #![allow(dead_code)]
 
+    macro_rules! page_impl {
+        ($page:ty, $cmd:ident) => {
+            pub fn view(_state: &$page) -> sundae::View<Message> {
+                sundae::widget::text("").into()
+            }
+            pub fn subscriptions(_state: &$page) -> sundae::Subscription<Message> {
+                sundae::Subscription::none()
+            }
+            pub fn update(_state: &mut $page, _message: Message) -> $cmd<Message> {
+                $cmd::none()
+            }
+        };
+    }
+
     pub mod home {
+        use super::Cmd;
         pub struct Page;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             A,
+        }
+        page_impl!(Page, Cmd);
+        pub fn init() -> (Page, Cmd<Message>) {
+            (Page, Cmd::none())
         }
     }
 
     pub mod docs {
+        use super::Cmd;
         pub struct Page;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             B,
+        }
+        page_impl!(Page, Cmd);
+        pub fn init() -> (Page, Cmd<Message>) {
+            (Page, Cmd::none())
         }
     }
 
     pub mod guide {
+        use super::Cmd;
         pub struct Page;
+        #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum Message {
             C,
+        }
+        page_impl!(Page, Cmd);
+        pub fn init() -> (Page, Cmd<Message>) {
+            (Page, Cmd::none())
         }
     }
 
     sundae::routes! {
         "/" => home::Page,
-        scope "/docs" {
+        "/docs" {
             "/" => docs::Page,
-            scope "/guide" {
-                "/{slug}" params { slug: String } => guide::Page,
+            "/guide" {
+                "/{slug}" (slug: String) => guide::Page,
             }
         }
     }
@@ -187,7 +374,7 @@ fn generated_route_values_build_paths() {
 
 #[test]
 fn generated_router_matches_paths_and_decodes_typed_captures() {
-    let routes = app::Routes::new();
+    let routes = app::__sundae::Routes::new();
 
     assert_eq!(routes.at("/"), Ok(Route::HomePage));
     assert_eq!(routes.at("/users"), Ok(Route::UsersIndex));
@@ -220,7 +407,7 @@ fn generated_router_matches_paths_and_decodes_typed_captures() {
 
 #[test]
 fn generated_router_distinguishes_not_found_from_invalid_paths() {
-    let routes = app::Routes::new();
+    let routes = app::__sundae::Routes::new();
 
     assert_eq!(routes.at("/missing"), Err(MatchError::NotFound));
     assert_eq!(routes.at("/users/not-a-number"), Err(MatchError::NotFound));
@@ -236,7 +423,7 @@ fn generated_router_distinguishes_not_found_from_invalid_paths() {
 
 #[test]
 fn reversed_paths_round_trip_through_matching() {
-    let routes = app::Routes::new();
+    let routes = app::__sundae::Routes::new();
     let values = [
         Route::HomePage,
         Route::UsersIndex,
@@ -260,7 +447,7 @@ fn reversed_paths_round_trip_through_matching() {
 
 #[test]
 fn router_supports_a_table_without_a_root_layout() {
-    let routes = no_root::Routes::new();
+    let routes = no_root::__sundae::Routes::new();
 
     assert_eq!(routes.at("/"), Ok(no_root::Route::HomePage));
     assert_eq!(routes.at("/docs"), Ok(no_root::Route::DocsPage));
@@ -382,61 +569,56 @@ fn generated_chains_drive_layout_preservation_plans() {
 
 #[test]
 fn generated_message_wrappers_route_children_to_their_owner() {
-    use app::{
-        AuthLayoutNodeMessage, AuthLayoutOutletMessage, RootMessage, ShellNodeMessage,
-        ShellOutletMessage, UserTabsLayoutNodeMessage, UserTabsLayoutOutletMessage,
-        UsersLayoutNodeMessage, UsersLayoutOutletMessage, auth, home, shell, user_tabs, users,
+    use app::__sundae::{
+        AuthLayoutNodeMessage, RootMessage, ShellNodeMessage, UserTabsLayoutNodeMessage,
+        UsersLayoutNodeMessage,
     };
+    use app::{auth, home, shell, user_tabs, users};
 
-    let home_message = RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::HomePage(
-        home::Message::Clicked,
-    )));
+    let home_message = RootMessage::Shell(ShellNodeMessage::HomePage(home::Message::Clicked));
     assert_eq!(home_message.owner_name(), "home::Page");
 
     let layout_message =
         RootMessage::Shell(ShellNodeMessage::Layout(shell::Message::ToggleSidebar));
     assert_eq!(layout_message.owner_name(), "shell::Shell");
 
-    let posts_message = RootMessage::Shell(ShellNodeMessage::Outlet(
-        ShellOutletMessage::UsersLayout(UsersLayoutNodeMessage::Outlet(
-            UsersLayoutOutletMessage::UserTabsLayout(UserTabsLayoutNodeMessage::Outlet(
-                UserTabsLayoutOutletMessage::UserTabsPosts(user_tabs::Message::Publish),
-            )),
+    let posts_message = RootMessage::Shell(ShellNodeMessage::UsersLayout(
+        UsersLayoutNodeMessage::UserTabsLayout(UserTabsLayoutNodeMessage::UserTabsPosts(
+            user_tabs::posts::Message::Publish,
         )),
     ));
-    assert_eq!(posts_message.owner_name(), "user_tabs::Posts");
+    assert_eq!(posts_message.owner_name(), "user_tabs::posts::Posts");
 
     let users_layout_own = UsersLayoutNodeMessage::Layout(users::Message::Expand);
     assert_eq!(users_layout_own.owner_name(), "users::Layout");
 
-    let users_index = ShellOutletMessage::UsersLayout(UsersLayoutNodeMessage::Outlet(
-        UsersLayoutOutletMessage::UsersIndex(users::Message::View),
+    let users_index = UsersLayoutNodeMessage::UsersIndex(users::index::Message::View);
+    assert_eq!(users_index.owner_name(), "users::index::Index");
+
+    let users_about = ShellNodeMessage::UsersAbout(users::about::Message::Open);
+    assert_eq!(users_about.owner_name(), "users::about::About");
+
+    let auth_login = RootMessage::Shell(ShellNodeMessage::AuthLayout(
+        AuthLayoutNodeMessage::AuthLogin(auth::login::Message::Submit),
     ));
-    assert_eq!(users_index.owner_name(), "users::Index");
-
-    let users_about = ShellOutletMessage::UsersAbout(users::Message::Open);
-    assert_eq!(users_about.owner_name(), "users::About");
-
-    let auth_login = RootMessage::Shell(ShellNodeMessage::Outlet(ShellOutletMessage::AuthLayout(
-        AuthLayoutNodeMessage::Outlet(AuthLayoutOutletMessage::AuthLogin(auth::Message::Submit)),
-    )));
-    assert_eq!(auth_login.owner_name(), "auth::Login");
+    assert_eq!(auth_login.owner_name(), "auth::login::Login");
 
     let converted: ShellNodeMessage = shell::Message::ToggleSidebar.into();
     assert_eq!(converted.owner_name(), "shell::Shell");
 }
 
 #[test]
-fn generated_guard_alias_is_specialized_to_the_route_type() {
-    let guard: app::Guard = sundae::Guard::Allow;
+fn guards_are_specialized_to_the_route_type() {
+    let guard: sundae::Guard<Route> = sundae::Guard::Allow;
     assert_eq!(guard, sundae::Guard::Allow);
-    let redirect: app::Guard = sundae::Guard::Redirect(Route::AuthLogin);
+    let redirect: sundae::Guard<Route> = sundae::Guard::Redirect(Route::AuthLogin);
     assert_eq!(redirect, sundae::Guard::Redirect(Route::AuthLogin));
 }
 
 #[test]
 fn tables_without_a_root_layout_generate_root_message_variants() {
-    use no_root::{RootMessage, docs, guide, home};
+    use no_root::__sundae::RootMessage;
+    use no_root::{docs, guide, home};
 
     let docs_message = RootMessage::DocsPage(docs::Message::B);
     assert_eq!(docs_message.owner_name(), "docs::Page");

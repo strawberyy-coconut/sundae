@@ -6,12 +6,12 @@
 
 use iced_futures::Subscription;
 
-use crate::{Cmd, Extractor, Guard, OwnerMessage};
+use crate::{Cmd, Extractor, Guard};
 
 /// Adapter for a guard function returning [`Guard`].
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a valid guard function for `routes!`",
-    note = "a guard takes only extractor parameters (for example a domain `View` or `Path<T>`) and returns `sundae::Guard<Route>`"
+    note = "a guard takes only extractor parameters (for example a root-state `View` or `Path<T>`) and returns `sundae::Guard<Route>`"
 )]
 pub trait GuardHandler<'a, C, Args, R> {
     /// Extract the guard's inputs and evaluate it.
@@ -43,30 +43,29 @@ impl_guard_handler!(A0, A1, A2, A3, A4, A5);
 /// Adapter for a page or layout `init` function.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a valid `init` function for a page or layout",
-    note = "`init` takes only extractor parameters (for example `Path<T>`, `Query<T>`, `Scope<L>`, or a domain `View`) and returns `(State, Cmd<Message>)`"
+    note = "`init` takes only extractor parameters (for example `Path<T>`, `Query<T>`, `Scope<L>`, or a root-state `View`) and returns `(State, Cmd<Message>)`"
 )]
-pub trait InitHandler<'a, C, Args> {
+pub trait InitHandler<'a, C, Args, U, R> {
     /// The owner state type produced by `init`.
     type State;
     /// The owner message type carried by the returned command.
-    type Message: OwnerMessage;
+    type Message;
 
     /// Extract inputs and run `init`.
-    fn call(&self, context: &'a C) -> (Self::State, Cmd<Self::Message>);
+    fn call(&self, context: &'a C) -> (Self::State, Cmd<Self::Message, U, R>);
 }
 
 macro_rules! impl_init_handler {
     ($($extractor:ident),*) => {
-        impl<'a, C, F, S, M, $($extractor),*> InitHandler<'a, C, (S, M, $($extractor,)*)> for F
+        impl<'a, C, F, S, M, U, R, $($extractor),*> InitHandler<'a, C, (S, M, $($extractor,)*), U, R> for F
         where
-            M: OwnerMessage,
             $($extractor: Extractor<'a, C>,)*
-            F: Fn($($extractor),*) -> (S, Cmd<M>),
+            F: Fn($($extractor),*) -> (S, Cmd<M, U, R>),
         {
             type State = S;
             type Message = M;
 
-            fn call(&self, _context: &'a C) -> (S, Cmd<M>) {
+            fn call(&self, _context: &'a C) -> (S, Cmd<M, U, R>) {
                 self($($extractor::extract(_context)),*)
             }
         }
@@ -86,11 +85,11 @@ impl_init_handler!(A0, A1, A2, A3, A4, A5);
     message = "`{Self}` is not a valid `update` function for a page or layout",
     note = "`update` takes `(&mut State, Message, <extractors...>)` and returns `Cmd<Message>`; return `Cmd::none()` when there are no effects"
 )]
-pub trait UpdateHandler<'a, C, Args> {
+pub trait UpdateHandler<'a, C, Args, U, R> {
     /// The owner state type passed mutably to `update`.
     type State;
     /// The owner message type.
-    type Message: OwnerMessage;
+    type Message;
 
     /// Extract inputs and run `update` over `state`.
     fn call(
@@ -98,21 +97,20 @@ pub trait UpdateHandler<'a, C, Args> {
         state: &mut Self::State,
         message: Self::Message,
         context: &'a C,
-    ) -> Cmd<Self::Message>;
+    ) -> Cmd<Self::Message, U, R>;
 }
 
 macro_rules! impl_update_handler {
     ($($extractor:ident),*) => {
-        impl<'a, C, F, S, M, $($extractor),*> UpdateHandler<'a, C, (S, M, $($extractor,)*)> for F
+        impl<'a, C, F, S, M, U, R, $($extractor),*> UpdateHandler<'a, C, (S, M, $($extractor,)*), U, R> for F
         where
-            M: OwnerMessage,
             $($extractor: Extractor<'a, C>,)*
-            F: Fn(&mut S, M, $($extractor),*) -> Cmd<M>,
+            F: Fn(&mut S, M, $($extractor),*) -> Cmd<M, U, R>,
         {
             type State = S;
             type Message = M;
 
-            fn call(&self, state: &mut S, message: M, _context: &'a C) -> Cmd<M> {
+            fn call(&self, state: &mut S, message: M, _context: &'a C) -> Cmd<M, U, R> {
                 self(state, message, $($extractor::extract(_context)),*)
             }
         }
@@ -273,28 +271,28 @@ where
 
 /// Extract a page or layout's init inputs and run it.
 #[allow(clippy::type_complexity)]
-pub fn call_init<'a, C, F, Args>(
+pub fn call_init<'a, C, F, Args, U, R>(
     function: F,
     context: &'a C,
 ) -> (
-    <F as InitHandler<'a, C, Args>>::State,
-    Cmd<<F as InitHandler<'a, C, Args>>::Message>,
+    <F as InitHandler<'a, C, Args, U, R>>::State,
+    Cmd<<F as InitHandler<'a, C, Args, U, R>>::Message, U, R>,
 )
 where
-    F: InitHandler<'a, C, Args>,
+    F: InitHandler<'a, C, Args, U, R>,
 {
     function.call(context)
 }
 
 /// Extract an owner's update inputs and run update over `state`.
-pub fn call_update<'a, C, F, Args>(
+pub fn call_update<'a, C, F, Args, U, R>(
     function: F,
-    state: &mut <F as UpdateHandler<'a, C, Args>>::State,
-    message: <F as UpdateHandler<'a, C, Args>>::Message,
+    state: &mut <F as UpdateHandler<'a, C, Args, U, R>>::State,
+    message: <F as UpdateHandler<'a, C, Args, U, R>>::Message,
     context: &'a C,
-) -> Cmd<<F as UpdateHandler<'a, C, Args>>::Message>
+) -> Cmd<<F as UpdateHandler<'a, C, Args, U, R>>::Message, U, R>
 where
-    F: UpdateHandler<'a, C, Args>,
+    F: UpdateHandler<'a, C, Args, U, R>,
 {
     function.call(state, message, context)
 }

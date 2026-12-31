@@ -4,16 +4,18 @@ fn main() {}
 pub struct Shared;
 
 pub mod home {
+
+    use super::Cmd;
     pub struct Page;
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub enum Message {
         Noop,
     }
-    pub fn init() -> (Page, sundae::Cmd<Message>) {
-        (Page, sundae::Cmd::none())
+    pub fn init() -> (Page, Cmd<Message>) {
+        (Page, Cmd::none())
     }
-    pub fn update(_state: &mut Page, _message: Message) -> sundae::Cmd<Message> {
-        sundae::Cmd::none()
+    pub fn update(_state: &mut Page, _message: Message) -> Cmd<Message> {
+        Cmd::none()
     }
     pub fn view(_state: &Page) {}
     pub fn subscriptions(_state: &Page) -> sundae::Subscription<Message> {
@@ -22,6 +24,5 @@ pub mod home {
 }
 
 sundae::routes! {
-    shared = Shared;
     "/" => home::Page,
 }

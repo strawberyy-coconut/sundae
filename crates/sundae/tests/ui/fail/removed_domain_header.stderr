@@ -1,0 +1,5 @@
+error: expected `layout` or a path string route entry
+ --> tests/ui/fail/removed_domain_header.rs:4:5
+  |
+4 |     shared = Shared;
+  |     ^^^^^^

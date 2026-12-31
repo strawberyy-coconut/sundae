@@ -1,8 +1,8 @@
 fn main() {}
 
 sundae::routes! {
-    scope "/users" {
-        "/{id}" params { id: UserId } => users::ById,
-        "/{name}" params { name: UserName } => users::ByName,
+    "/users" {
+        "/{id}" (id: UserId) => users::ById,
+        "/{name}" (name: UserName) => users::ByName,
     }
 }
