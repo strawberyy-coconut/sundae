@@ -6,7 +6,7 @@ use sundae::{Subscription, View};
 use crate::routes::Cmd;
 
 use crate::routes::Route;
-use crate::routes::domains::notebook;
+use crate::routes::state;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page;
@@ -24,11 +24,9 @@ pub fn init() -> (Page, Cmd<Message>) {
 pub fn update(_page: &mut Page, message: Message) -> Cmd<Message> {
     match message {
         Message::OpenLibrary => Cmd::push(Route::LibraryPage),
-        Message::AddStarterNote => Cmd::send(crate::routes::state::Message::Notebook(
-            notebook::Message::Add {
-                title: "A note from the overview page".to_owned(),
-            },
-        )),
+        Message::AddStarterNote => Cmd::send(crate::routes::state::Message::Add {
+            title: "A note from the overview page".to_owned(),
+        }),
     }
 }
 
@@ -36,7 +34,7 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
     Subscription::none()
 }
 
-pub fn view(_page: &Page, notebook: notebook::View<'_>) -> View<Message> {
+pub fn view(_page: &Page, notebook: state::View<'_>) -> View<Message> {
     let intro: View<Message> = text(
         "A tiny notebook shared by the native and web hosts. Notes live in app-owned shared state.",
     )

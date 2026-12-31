@@ -11,8 +11,7 @@ driver.
 |---|---|
 | `app/` | Shared app crate (`field-notes-app`), depends only on the `sundae` library facade |
 | `app/src/routes/mod.rs` | Module declarations and the `routes!` table |
-| `app/src/routes/state.rs` | Root shared-state scope composing app state and policy |
-| `app/src/routes/domains/notebook.rs` | Ordinary notebook reducer state, updates, and `View` extractor |
+| `app/src/routes/state.rs` | Root shared-state scope owning notebook state, updates, subscriptions, and `View` extractor |
 | `app/src/routes/layouts/shell.rs` | Persistent layout with navigation buttons |
 | `app/src/routes/pages/` | overview (`/`), library (`/notes`), reader (`/notes/{id}`), about (`/about`) |
 | `native/` | Native launcher (`field-notes-native`): `sundae-vanilla-driver::run_app` with `WindowConfig` |
@@ -21,9 +20,9 @@ driver.
 
 Inside `app/src/routes/`:
 
-- `routes::state` is the root state scope; its `State` holds the notebook reducer state and its `Message` coordinates app-wide updates.
-- `domains::notebook` owns entries and notices and exposes a read-only
-  `notebook::View` extractor.
+- `routes::state` is the root state scope; it owns entries and notices, update
+  policy, subscriptions, and the read-only `state::View` extractor used by pages
+  and layouts.
 - `layouts::shell::Shell` is the persistent layout with navigation buttons.
 - `sundae::routes!` generates `Route`, `Cmd`, `App`, `AppMessage`, message wrappers,
   subscription plumbing, and the `HostedApp` implementation.

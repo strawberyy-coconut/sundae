@@ -6,7 +6,7 @@ use sundae::{Path, Subscription, View};
 use crate::routes::Cmd;
 
 use crate::routes::Route;
-use crate::routes::domains::notebook;
+use crate::routes::state;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
@@ -26,15 +26,13 @@ pub fn init(id: Path<u64>) -> (Page, Cmd<Message>) {
     (Page { id: *id.get() }, Cmd::none())
 }
 
-pub fn update(state: &mut Page, message: Message, _notebook: notebook::View<'_>) -> Cmd<Message> {
+pub fn update(state: &mut Page, message: Message, _notebook: state::View<'_>) -> Cmd<Message> {
     match message {
-        Message::TogglePin => Cmd::send(crate::routes::state::Message::Notebook(
-            notebook::Message::TogglePin(state.id),
-        )),
+        Message::TogglePin => {
+            Cmd::send(crate::routes::state::Message::TogglePin(state.id))
+        }
         Message::Delete => Cmd::batch([
-            Cmd::send(crate::routes::state::Message::Notebook(
-                notebook::Message::Delete(state.id),
-            )),
+            Cmd::send(crate::routes::state::Message::Delete(state.id)),
             Cmd::push(Route::LibraryPage),
         ]),
         Message::Back => Cmd::push(Route::LibraryPage),
@@ -45,7 +43,7 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
     Subscription::none()
 }
 
-pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
+pub fn view(page: &Page, notebook: state::View<'_>) -> View<Message> {
     let Some(entry) = notebook.entry(page.id) else {
         let missing: View<Message> =
             text(format!("Note #{} is not in the notebook.", page.id)).into();

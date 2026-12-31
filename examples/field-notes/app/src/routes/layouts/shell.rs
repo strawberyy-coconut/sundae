@@ -6,7 +6,7 @@ use sundae::{LayoutOwner, Length, Subscription, View};
 use crate::routes::Cmd;
 
 use crate::routes::Route;
-use crate::routes::domains::notebook;
+use crate::routes::state;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shell {
@@ -63,7 +63,7 @@ pub fn subscriptions(_layout: &Shell) -> Subscription<Message> {
     Subscription::none()
 }
 
-pub fn view<M>(layout: &Shell, notebook: notebook::View<'_>, outlet: View<M>) -> View<M>
+pub fn view<M>(layout: &Shell, notebook: state::View<'_>, outlet: View<M>) -> View<M>
 where
     M: From<Message> + Clone + 'static,
 {

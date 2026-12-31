@@ -6,7 +6,7 @@ use sundae::{Subscription, View};
 use crate::routes::Cmd;
 
 use crate::routes::Route;
-use crate::routes::domains::notebook;
+use crate::routes::state;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
@@ -38,17 +38,13 @@ pub fn update(state: &mut Page, message: Message) -> Cmd<Message> {
                 return Cmd::none();
             }
             state.draft.clear();
-            Cmd::send(crate::routes::state::Message::Notebook(
-                notebook::Message::Add { title },
-            ))
+            Cmd::send(crate::routes::state::Message::Add { title })
         }
         Message::Open(id) => Cmd::push(Route::ReaderPage { id }),
-        Message::TogglePin(id) => Cmd::send(crate::routes::state::Message::Notebook(
-            notebook::Message::TogglePin(id),
-        )),
-        Message::Delete(id) => Cmd::send(crate::routes::state::Message::Notebook(
-            notebook::Message::Delete(id),
-        )),
+        Message::TogglePin(id) => {
+            Cmd::send(crate::routes::state::Message::TogglePin(id))
+        }
+        Message::Delete(id) => Cmd::send(crate::routes::state::Message::Delete(id)),
     }
 }
 
@@ -56,7 +52,7 @@ pub fn subscriptions(_page: &Page) -> Subscription<Message> {
     Subscription::none()
 }
 
-pub fn view(page: &Page, notebook: notebook::View<'_>) -> View<Message> {
+pub fn view(page: &Page, notebook: state::View<'_>) -> View<Message> {
     let input: View<Message> = text_input("Write a note title…", &page.draft)
         .on_input(Message::DraftChanged)
         .on_submit(Message::SubmitDraft)
