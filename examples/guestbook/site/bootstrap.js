@@ -1,4 +1,4 @@
-import init from "./guestbook-web.js";
+import init from "./guestbook.js";
 
 try {
   await init();

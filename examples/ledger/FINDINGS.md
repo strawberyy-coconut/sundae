@@ -1,8 +1,8 @@
 # Ledger findings (custom driver / `examples/ledger/driver`)
 
-Validated on Linux: `cargo test -p ledger-app -p ledger-driver` (asset fallback, form validation,
-amount parsing, and three `PersistentHistory` tests pass), `cargo run -p ledger-launcher --
---headless /entries/2` writes `examples/ledger/launcher/ledger-history.txt`, a second `--headless`
+Validated on Linux: `cargo test -p ledger -p ledger-driver` (asset fallback, form validation,
+amount parsing, and three `PersistentHistory` tests pass), `cargo run -p ledger --
+--headless /entries/2` writes `examples/ledger/ledger-history.txt`, a second `--headless`
 run with no path restores and prints `resolved /entries/2`, and a windowed `xvfb-run` launch of the
 custom driver with the app-supplied Cantarell font registered through `Config::with_font` /
 `with_default_font` stayed alive for the 6 s window without errors. Interactive checks are covered
@@ -11,8 +11,7 @@ by the README checklist.
 ## Verified
 
 - A complete third driver lives outside `crates/sundae-drivers/` using only the public `sundae`
-  facade plus `iced`. No library or macro change was needed for the driver crate, app crate, or
-  launcher.
+  facade plus `iced`. No library or macro change was needed for the driver crate or app crate.
 - Public API consumed by the driver: `HostedApp` (`create`, `visit_and_flush`, `location`,
   `update_with_effects`, `flush_history`, `handle_history_event`, `take_pending_tasks`, `view`),
   `RuntimeApp::subscriptions`, `History`, `HistoryEvent`, and re-exported `Task`/`Subscription`

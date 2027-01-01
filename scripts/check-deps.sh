@@ -100,9 +100,9 @@ if grep -nE 'std::process::Command|wasm-bindgen|wasm_bindgen_cli|TcpListener|axu
     fail=1
 fi
 
-# Examples prove the downstream boundary: the Field Notes app crate uses only
-# `sundae`, and its custom iced launcher uses `sundae`, iced, and the app crate
-# with no driver crate.
+# Examples prove the downstream boundary: each validation app is one crate
+# that uses the `sundae` facade plus its single platform driver. Ledger's custom
+# driver remains its own crate and depends only on `sundae` and iced.
 check_example_forbidden() {
     local manifest="$1"
     shift
@@ -160,28 +160,29 @@ check_example_required_direct() {
     done
 }
 
-# Validation apps are single-target and single-driver. Each app crate depends
-# only on the `sundae` facade (plus app-owned platform crates); each launcher
-# touches only its own driver crate.
-EXAMPLE_PACKAGE="field-notes-app" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-driver
-EXAMPLE_PACKAGE="field-notes-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver
-EXAMPLE_PACKAGE="field-notes-native" check_example_forbidden Cargo.toml sundae-web-driver ledger-driver
-EXAMPLE_PACKAGE="field-notes-native" check_example_direct_forbidden Cargo.toml sundae sundae-core sundae-macros sundae-routing sundae-web-driver
-EXAMPLE_PACKAGE="field-notes-native" check_example_required_direct Cargo.toml sundae-vanilla-driver
+# Validation apps are single-target and single-driver. Each example package
+# depends only on the `sundae` facade (plus app-owned platform crates) and its
+# own driver; Ledger's custom driver is a separate crate that depends only on
+# `sundae`.
+EXAMPLE_PACKAGE="field-notes" check_example_forbidden Cargo.toml sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="field-notes" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="field-notes" check_example_required_direct Cargo.toml sundae sundae-vanilla-driver
 
-EXAMPLE_PACKAGE="guestbook-app" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-driver
-EXAMPLE_PACKAGE="guestbook-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver
-EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-web" check_example_forbidden Cargo.toml sundae-vanilla-driver ledger-driver
-EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-web" check_example_direct_forbidden Cargo.toml sundae sundae-core sundae-macros sundae-routing sundae-vanilla-driver
-EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-web" check_example_required_direct Cargo.toml sundae-web-driver
+EXAMPLE_PACKAGE="guestbook-app" check_example_forbidden Cargo.toml sundae-vanilla-driver ledger-driver
+EXAMPLE_PACKAGE="guestbook-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver ledger-driver
+EXAMPLE_PACKAGE="guestbook-app" check_example_required_direct Cargo.toml sundae
+EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-app" check_example_forbidden Cargo.toml sundae-vanilla-driver ledger-driver
+EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver ledger-driver
+EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-app" check_example_required_direct Cargo.toml sundae sundae-web-driver
+EXAMPLE_PACKAGE="guestbook-server" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="guestbook-server" check_example_direct_forbidden Cargo.toml sundae sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver ledger ledger-driver
 
-EXAMPLE_PACKAGE="ledger-app" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-driver
-EXAMPLE_PACKAGE="ledger-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver ledger-driver
-EXAMPLE_PACKAGE="ledger-driver" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-app
-EXAMPLE_PACKAGE="ledger-driver" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver ledger-app
+EXAMPLE_PACKAGE="ledger" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver
+EXAMPLE_PACKAGE="ledger" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver
+EXAMPLE_PACKAGE="ledger" check_example_required_direct Cargo.toml sundae ledger-driver
+EXAMPLE_PACKAGE="ledger-driver" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger
+EXAMPLE_PACKAGE="ledger-driver" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver ledger
 EXAMPLE_PACKAGE="ledger-driver" check_example_required_direct Cargo.toml sundae
-EXAMPLE_PACKAGE="ledger-launcher" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver
-EXAMPLE_PACKAGE="ledger-launcher" check_example_direct_forbidden Cargo.toml sundae sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver
 
 # Validation apps prove the public surface only: no example source may import
 # the hidden macro-support module.

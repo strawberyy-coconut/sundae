@@ -1,1 +1,0 @@
-Welcome to Field Notes. This line was read from an app-owned sidecar file next to the executable (or from app/assets during development).

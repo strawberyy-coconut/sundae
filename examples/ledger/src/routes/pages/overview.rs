@@ -66,7 +66,7 @@ impl Page {
 
     pub fn view(page: &Page, ledger: state::View<'_>) -> View<Message> {
         let intro: View<Message> = text(
-            "Ledger is the custom-driver validation app. The host loop, Config, and persisted History live in examples/ledger/driver; this app depends only on sundae.",
+            "Ledger is the custom-driver validation app. The host loop, Config, and persisted History live in the ledger-driver crate under examples/ledger/driver; this app crate depends on sundae and that driver.",
         )
         .into();
 

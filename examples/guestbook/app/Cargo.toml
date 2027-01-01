@@ -3,13 +3,18 @@ name = "guestbook-app"
 version = "0.1.0"
 edition = "2024"
 
+[[bin]]
+name = "guestbook"
+path = "src/main.rs"
+
 [dependencies]
-sundae = { path = "../../../crates/sundae" }
 serde.workspace = true
 serde_json.workspace = true
+sundae = { path = "../../../crates/sundae" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys.workspace = true
+sundae-web-driver = { path = "../../../crates/sundae-drivers/web" }
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = ["Window", "Response"] }

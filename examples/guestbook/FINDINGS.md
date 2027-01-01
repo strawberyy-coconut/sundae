@@ -1,7 +1,8 @@
 # Guestbook findings (web / `sundae-web-driver`)
 
-Validated on Linux with `./build.sh` (wasm32-unknown-unknown + `wasm-bindgen 0.2.131`) and headless
-Chromium 156 / chromedriver over WebDriver against `python3 serve.py`:
+Validated on Linux with wasm32-unknown-unknown + `wasm-bindgen 0.2.131` staged by the server
+crate's `build.rs` (previously a standalone build script) and headless Chromium 156 / chromedriver
+over WebDriver against the app-owned axum host server:
 
 - `/` booted a WebGL2 canvas (`WebGL 2.0 (OpenGL ES 3.0 Chromium)`), title `Guestbook`, with the
   app-supplied Cantarell font registered through `WebConfig`.
@@ -12,7 +13,7 @@ Chromium 156 / chromedriver over WebDriver against `python3 serve.py`:
 - Host-side flow tests (`cargo test -p guestbook-app`) pass for: initial redirect recording +
   `visit_and_flush`, typed return-target parsing, query/fragment preservation, sign-in then guarded
   navigation, and local entries. Page tests cover login return-to and wall filter commands.
-- `cargo clippy -p guestbook-web -p guestbook-app --target wasm32-unknown-unknown -- -D warnings`
+- `cargo clippy -p guestbook-app --target wasm32-unknown-unknown -- -D warnings` and `cargo clippy -p guestbook-server -- -D warnings`
   passes.
 
 ## Findings and resolutions
@@ -46,10 +47,10 @@ Chromium 156 / chromedriver over WebDriver against `python3 serve.py`:
 
 4. **MEDIUM (asset convention) — Root-absolute URLs and staging are app-owned — documented (D84).**
    Fetched assets use `/assets/...` so nested routes resolve them; serving under a sub-path still
-   needs an app-owned base-path convention (recorded in `design/open-questions.md`). `web/build.sh`
-   and `web/serve.py` remain the app-owned pipeline (Cargo wasm build, `wasm-bindgen`, staging
-   `dist/assets`, SPA fallback, real 404s for missing files); no driver build/asset support is
-   needed.
+   needs an app-owned base-path convention (recorded in `design/open-questions.md`). The server
+   crate's `build.rs` builds the app subcrate for wasm, runs `wasm-bindgen`, and embeds the staged
+   files into the axum server binary (`src/main.rs`), preserving SPA fallback and real 404s for
+   missing files; no driver build/asset support is needed.
 
 5. **LOW — No `run_app` hook for an application font — resolved (D83).**
    `sundae-web-driver` adds `WebConfig::new().with_font(bytes).with_default_font(font)`;

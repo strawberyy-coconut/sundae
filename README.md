@@ -49,8 +49,10 @@ a `FINDINGS.md` recording what the exercise revealed.
 | [`examples/guestbook`](examples/guestbook) | `sundae-web-driver` (web only) | browser history, deep links/reloads, query/fragment navigation, typed guard return-to, fetched/embedded assets, app font config |
 | [`examples/ledger`](examples/ledger) | custom driver under `examples/ledger/driver` | full third driver on the public facade: host loop, typed config, file-persisted `History`, page-owned subscription |
 
-`examples/ledger/launcher` depends on the custom driver like any other app; the driver consumes
-only the public `sundae` facade and `iced`. No validation app imports `sundae::__private`.
+Field Notes and Ledger each keep their app model and launcher in one crate (with Ledger's custom
+driver as its own crate under `examples/ledger/driver`). Guestbook keeps its app model + wasm
+launcher in `guestbook-app` and its host axum server in `guestbook-server`. No validation app
+imports `sundae::__private`.
 
 ## Development
 
@@ -61,15 +63,15 @@ cargo fmt --all --check
 ./scripts/check-deps.sh
 
 # Native validation app (Field Notes)
-cargo run -p field-notes-native
-cargo run -p field-notes-native -- --headless /notes/2
+cargo run -p field-notes
+cargo run -p field-notes -- --headless /notes/2
 
-# Web validation app (Guestbook)
-(cd examples/guestbook/web && ./build.sh && python3 serve.py 8080)
+# Web validation app (Guestbook): build.rs builds the wasm app crate and bundles it
+cargo run -p guestbook-server
 
 # Custom-driver validation app (Ledger)
-cargo run -p ledger-launcher
-cargo run -p ledger-launcher -- --headless /entries/2
+cargo run -p ledger
+cargo run -p ledger -- --headless /entries/2
 ```
 
 ## License

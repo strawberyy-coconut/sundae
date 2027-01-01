@@ -42,8 +42,10 @@ The driver does not compile wasm, stage bundles, write HTML, or serve files (D80
 owns those pieces, just as it owns its static files (D70):
 
 - A hosting document with a `sundae-canvas` element and a small module script that initializes the
-  wasm-bindgen output. A minimal example lives in `examples/guestbook/web/site/`, with the app's
-  own build and SPA-fallback server scripts beside it (`build.sh`, `serve.py`).
+  wasm-bindgen output. A minimal example lives in `examples/guestbook/site/`. The app-owned server
+  crate in `examples/guestbook/` uses `build.rs` to build the sibling `app/` wasm crate into a
+  separate target directory, run `wasm-bindgen`, and embed the staged files into its axum binary;
+  the app crate never depends on the server crate.
 - Ordinary build commands: `cargo build --target wasm32-unknown-unknown` and
   `wasm-bindgen --target web --no-typescript --out-dir <dir> --out-name <name> ...`, followed by
   serving the output with any static file host.

@@ -6,16 +6,15 @@ the library and native host end to end.
 
 | Path | Role |
 |---|---|
-| `app/` | `field-notes-app`: the application model. Depends only on `sundae`. |
-| `native/` | `field-notes-native`: the launcher. Depends on `field-notes-app` and `sundae-vanilla-driver`. |
-| `app/assets/welcome.txt` | App-owned sidecar file read at runtime (not embedded). |
-| `app/assets/NoteSans.ttf` | App-supplied font (Cantarell, SIL OFL in `Cantarell-OFL.txt`) registered through `WindowConfig::with_font` and selected with `with_default_font`. |
+| `src/` | The single `field-notes` crate: the application model (`lib.rs`) and native launcher (`main.rs`). Depends on `sundae` and `sundae-vanilla-driver`. |
+| `assets/welcome.txt` | App-owned sidecar file read at runtime (not embedded). |
+| `assets/NoteSans.ttf` | App-supplied font (Cantarell, SIL OFL in `Cantarell-OFL.txt`) registered through `WindowConfig::with_font` and selected with `with_default_font`. |
 
 ## What this app validates
 
 - **Native driver:** `run_app::<App>(WindowConfig)`, `NativeHistory`, `--headless` route checks, and
   `WindowConfig::with_font` / `with_default_font` loading an app-owned font.
-- **App-owned assets (D70, D84):** `app/src/assets.rs` resolves `welcome.txt` with an authoritative
+- **App-owned assets (D70, D84):** `src/assets.rs` resolves `welcome.txt` with an authoritative
   `FIELD_NOTES_ASSETS` override, then `<exe dir>/assets/welcome.txt`, then the crate's `assets/`
   directory in debug builds only. The overview page shows which path was read, or the error if the
   file is missing.
@@ -24,7 +23,7 @@ the library and native host end to end.
 - **Stale page-task results:** the overview page starts a page-owned 1.5 s task on a dedicated
   thread with a `futures::oneshot` result, so the executor thread is never blocked. Navigating away
   before it finishes unmounts the page instance and the late result is discarded.
-- **No private API:** the app and launcher never import `sundae::__private`.
+- **No private API:** the app never imports `sundae::__private`.
 
 ## Routes
 
@@ -41,10 +40,10 @@ From the repository root:
 
 ```sh
 # Native window
-cargo run -p field-notes-native
+cargo run -p field-notes
 
 # Headless route check (no window)
-cargo run -p field-notes-native -- --headless /notes/2
+cargo run -p field-notes -- --headless /notes/2
 # prints: resolved /notes/2
 ```
 
@@ -54,11 +53,11 @@ The driver does not copy assets. During `cargo run`, the overview page falls bac
 inside the crate. To run a copied executable with its sidecar file:
 
 ```sh
-cargo build -p field-notes-native
+cargo build -p field-notes
 mkdir -p dist/assets
-cp target/debug/field-notes-native dist/
-cp examples/field-notes/app/assets/welcome.txt dist/assets/
-(cd dist && ./field-notes-native)
+cp target/debug/field-notes dist/
+cp examples/field-notes/assets/welcome.txt dist/assets/
+(cd dist && ./field-notes)
 ```
 
 Or point `FIELD_NOTES_ASSETS=/path/to/assets` at the directory. When the variable is set it is the

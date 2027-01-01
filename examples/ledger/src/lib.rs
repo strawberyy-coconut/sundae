@@ -1,9 +1,9 @@
-//! Ledger: the custom-driver validation application model.
+//! Ledger: the custom-driver validation application.
 //!
 //! This crate depends only on the `sundae` facade (plus `futures` for the
-//! app-owned ticker stream). The launcher crate pairs it with the custom
-//! `ledger-driver` crate under `examples/ledger/driver`, which owns the iced
-//! host loop, typed configuration, and a file-persisted `History`.
+//! app-owned ticker stream) and pairs with the custom `ledger-driver` crate
+//! under `examples/ledger/driver`, which owns the iced host loop, typed
+//! configuration, and a file-persisted `History`.
 //!
 //! Validation focus: a complete driver built on the public facade alone,
 //! persisted history across relaunches, a page-owned subscription that drops

@@ -6,22 +6,21 @@ assets, an embedded contrast asset, and stale page-owned async results.
 
 | Path | Role |
 |---|---|
-| `app/` | `guestbook-app`: the application model. Depends on `sundae` (plus `serde`/`serde_json` for the fetched seed and browser crates behind `cfg(target_arch = "wasm32")`). |
-| `web/` | `guestbook-web`: thin launcher calling `sundae_web_driver::run_app::<routes::App>()` on wasm. |
-| `web/site/` | App-owned hosting document (`index.html`, `bootstrap.js`). |
-| `web/build.sh` | App-owned build/staging: Cargo wasm build, `wasm-bindgen`, copy static files and assets into `web/dist/`. |
-| `web/serve.py` | App-owned static server with SPA fallback for extensionless client routes. |
-| `app/assets/messages.json`, `stamp.png` | Fetched at runtime from `/assets/...`; copied into `dist/assets/` by `build.sh`. |
+| `Cargo.toml`, `src/main.rs` | `guestbook-server`: the main crate. An app-owned axum server with SPA fallback for extensionless client routes and real 404s for missing files. |
+| `build.rs` | Bundles the app crate into the server binary: builds `app/` for wasm with a separate target directory, runs `wasm-bindgen`, and embeds the staged files via `include_bytes!`. The app does not depend on the server, so there is no recursion. |
+| `app/` | `guestbook-app` subcrate: application model (`src/lib.rs`) and wasm launcher (`src/main.rs`, binary `guestbook`) in one crate. Depends on `sundae` (plus `serde`/`serde_json` for the fetched seed, and browser crates + `sundae-web-driver` behind `cfg(target_arch = "wasm32")`). |
+| `site/` | App-owned hosting document (`index.html`, `bootstrap.js`) bundled into the server. |
+| `app/assets/messages.json`, `stamp.png` | Fetched at runtime from `/assets/...`; bundled into the server binary by `build.rs`. |
 | `app/assets/badge.png` | Embedded at compile time with `include_bytes!` on the About page. |
-| `app/assets/GuestbookSans.ttf` | App-supplied font (Cantarell, SIL OFL in `Cantarell-OFL.txt`) registered through `WebConfig::with_font` and selected with `with_default_font` in the launcher. |
+| `app/assets/GuestbookSans.ttf` | App-supplied font (Cantarell, SIL OFL in `Cantarell-OFL.txt`) registered through `WebConfig::with_font` and selected with `with_default_font` in the wasm launcher. |
 
 ## What this app validates
 
 - **Browser hosting and history:** `sundae-web-driver::run_app`, `WebHistory` over
   `BrowserWindowBackend`, browser back/forward (`popstate` polling), and shell Back/Forward commands
   through `Cmd::back()` / `Cmd::forward()`.
-- **Deep links and reloads:** `/messages/{id}` and `/compose` load directly through the app-owned
-  server's SPA fallback; missing files with extensions remain real 404s.
+- **Deep links and reloads:** `/messages/{id}` and `/compose` load directly through the host
+  axum server's SPA fallback; missing files with extensions remain real 404s.
 - **Query and fragment:** `Query<WallQuery>` parses `?filter=...&sort=...` and `RouteInfo` exposes
   `#fragment`. The wall's All/Pinned/Newest/Clear buttons change the query in-app with
   `Cmd::push_to(NavTarget)`; `Cmd::push` navigations preserve the current query and fragment.
@@ -40,7 +39,7 @@ assets, an embedded contrast asset, and stale page-owned async results.
 - **Shared vs. page-owned async:** the wall's seed load is owned by the root state scope and
   survives navigation. The compose preview delays 2 s, then fetches; leaving `/compose` before it
   finishes drops the result.
-- **No private API:** the app and launcher never import `sundae::__private`.
+- **No private API:** the app never imports `sundae::__private`.
 
 ## Routes
 
@@ -54,19 +53,22 @@ assets, an embedded contrast asset, and stale page-owned async results.
 
 ## Build, serve, and run
 
-From `examples/guestbook/web`:
+Prerequisites: the `wasm32-unknown-unknown` target and a matching `wasm-bindgen` CLI (`0.2.131`
+is the locked version). From the repository root:
 
 ```sh
-# wasm build + wasm-bindgen staging + copy site files and assets into dist/
-./build.sh                # or ./build.sh --release
-
-# serve dist/ with SPA fallback (use any port; optional directory argument)
-python3 serve.py 8080
+cargo run -p guestbook-server
+# optional port: cargo run -p guestbook-server -- 8080
 ```
 
+The server crate's `build.rs` compiles the `app/` subcrate for wasm into a separate target
+directory (`target/guestbook-app`), runs `wasm-bindgen`, and embeds the output plus `site/` and the
+fetched assets into the server binary. There is no recursion because the app crate does not depend
+on the server crate; the relationship is only a build-time bundle step.
+
 Then open <http://127.0.0.1:8080/>. A static host without fallback can still run the app from `/`,
-but direct reloads of `/messages/2` or `/compose` need the extensionless-path fallback that
-`serve.py` demonstrates.
+but direct reloads of `/messages/2` or `/compose` need the extensionless-path fallback that the
+axum server demonstrates.
 
 ## Manual validation checklist
 

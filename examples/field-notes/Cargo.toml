@@ -1,0 +1,12 @@
+[package]
+name = "field-notes"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+futures.workspace = true
+sundae = { path = "../../crates/sundae" }
+sundae-vanilla-driver = { path = "../../crates/sundae-drivers/vanilla" }
+
+[lints]
+workspace = true

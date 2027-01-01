@@ -115,8 +115,8 @@ kinds exist:
 - **Custom host (application-owned)** — an ordinary iced `main` that implements `History` (or uses
   a supplied one), creates the generated app through `HostedApp`, and drives
   `update_with_history`, history flushing/events, subscriptions, and `view`.
-  `examples/ledger/driver` is the reference: a third driver outside the built-in pair, built on
-  the public facade and re-exported iced.
+  `examples/ledger/driver` is the reference: a third driver crate outside the built-in pair, built
+  on the public facade and re-exported iced.
 - **Platform driver** — the downstream `sundae-vanilla-driver` and `sundae-web-driver` provide
   `run_app::<App>(...)` over the same `HostedApp` and `History` seams, plus platform history
   implementations (`NativeHistory`, `WebHistory`). The generated app does not know which host is

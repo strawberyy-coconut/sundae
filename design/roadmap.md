@@ -20,8 +20,8 @@ The library is implemented and tested:
   the root shared-state scope, and owner-scoped commands.
 - `History`/`HistoryAction`/`HistoryEvent`/`MemoryHistory`, `HostedApp`, `RuntimeApp`, and iced
   `Task`/`Subscription` plumbing.
-- `examples/ledger/driver`: a custom third driver outside `crates/sundae-drivers/`, built on the
-  public facade plus iced, with a typed `Config` and a file-persisted `History`.
+- `examples/ledger/driver`: a custom third driver crate outside `crates/sundae-drivers/`, built on
+  the public facade plus iced, with a typed `Config` and a file-persisted `History`.
 
 The platform drivers are implemented and tested:
 

@@ -1,11 +1,12 @@
 [package]
-name = "field-notes-app"
+name = "ledger"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
 futures.workspace = true
-sundae = { path = "../../../crates/sundae" }
+ledger-driver = { path = "driver" }
+sundae = { path = "../../crates/sundae" }
 
 [lints]
 workspace = true

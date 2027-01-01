@@ -41,7 +41,7 @@ launch feed it through the same route resolver and guards as any other navigatio
 
 Building, packaging, and running are ordinary Cargo and application concerns (D80):
 
-- `cargo run -p field-notes-native` starts the app;
+- `cargo run -p field-notes` starts the app;
 - release builds, installers, code signing, and app bundles belong to the application or external
   tooling.
 
@@ -50,7 +50,7 @@ The driver provides no build command, bundle output, or configuration for those.
 ## App-owned sidecar assets
 
 The driver copies nothing beside the executable and provides no asset API (D70). The validation
-apps (`examples/field-notes/app/src/assets.rs`, `examples/ledger/app/src/assets.rs`) demonstrate the
+apps (`examples/field-notes/src/assets.rs`, `examples/ledger/src/assets.rs`) demonstrate the
 recommended lookup order:
 
 1. an explicit environment override (`FIELD_NOTES_ASSETS` / `LEDGER_ASSETS`) is authoritative and is
@@ -68,7 +68,7 @@ The native driver enables iced's `thread-pool` executor, whose `time` module is 
 app-owned (D62). An app that needs a clock either:
 
 - implements its own timer stream or thread + channel future without extra framework support
-  (`examples/ledger/app/src/ticker.rs` and `examples/field-notes/app/src/routes/pages/overview.rs`),
+  (`examples/ledger/src/ticker.rs` and `examples/field-notes/src/routes/pages/overview.rs`),
   or
 - adds a direct `iced` dependency with the `tokio` or `smol` feature, which enables iced's
   time-capable executor backend.

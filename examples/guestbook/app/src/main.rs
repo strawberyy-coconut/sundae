@@ -1,11 +1,9 @@
 //! Web launcher for Guestbook.
 //!
-//! The host lives in the downstream `sundae-web-driver` crate; this file only
-//! starts the generated `App` in the browser canvas with the app-owned font
-//! registered. Building this crate for the host is a no-op so the workspace
-//! still checks as a whole.
-
-fn main() {}
+//! Built for wasm, this starts the generated `App` in the browser canvas with
+//! the app-owned font registered. The host build is a no-op so the crate still
+//! checks and tests as a whole; the app-owned axum server lives in the
+//! `guestbook-server` crate.
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_host {
@@ -16,8 +14,10 @@ mod wasm_host {
     pub fn start() {
         let _ = sundae_web_driver::run_app::<routes::App>(
             WebConfig::new()
-                .with_font(include_bytes!("../../app/assets/GuestbookSans.ttf"))
+                .with_font(include_bytes!("../assets/GuestbookSans.ttf"))
                 .with_default_font(iced::Font::with_name("Cantarell")),
         );
     }
 }
+
+fn main() {}

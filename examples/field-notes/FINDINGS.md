@@ -1,7 +1,7 @@
 # Field Notes findings (native / `sundae-vanilla-driver`)
 
-Validated on Linux against the workspace crates: `cargo test -p field-notes-app`,
-`cargo run -p field-notes-native -- --headless /notes/2` (prints `resolved /notes/2`), a copied-folder
+Validated on Linux against the workspace crates: `cargo test -p field-notes`,
+`cargo run -p field-notes -- --headless /notes/2` (prints `resolved /notes/2`), a copied-folder
 run of the built binary with `assets/welcome.txt` next to it, and a windowed `xvfb-run` launch with
 the app-owned Cantarell font registered through `WindowConfig::with_font` / `with_default_font` that
 stayed alive for the 6 s window without errors. Interactive checks are covered by the checklist in
@@ -14,7 +14,7 @@ the README.
 - A page-owned `Task::future` result is dropped when the page unmounts; nothing from a previous
   Overview instance leaks into a new one.
 - Page-local form validation keeps invalid input out of root shared state.
-- The app and launcher compile without importing `sundae::__private`.
+- The app crate compiles without importing `sundae::__private`.
 - Sidecar asset loading works from `CARGO_MANIFEST_DIR` during development and from
   `<exe dir>/assets/` in a copied folder, with `FIELD_NOTES_ASSETS` as an authoritative override.
 - A custom font asset loads natively through `WindowConfig` (D83).
