@@ -56,7 +56,9 @@ The arrows are one-way (D69):
 
 [`scripts/check-deps.sh`](../scripts/check-deps.sh) enforces the transitive rules with `cargo tree`
 and the direct-dependency rules at depth 1, keeps drivers free of build/bundle tooling, and checks
-that the Field Notes app crate and its custom iced launcher stay free of driver crates.
+that the validation apps stay single-driver and import no hidden macro-support items (`__private`):
+Field Notes is native-only, Guestbook web-only, and Ledger pairs its app with a custom driver that
+depends only on `sundae` and `iced`.
 
 ## Responsibilities
 

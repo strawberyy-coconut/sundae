@@ -88,7 +88,7 @@ fn field_type_tokens(field: &crate::validate::RouteField, facade: &TokenStream) 
     }
 }
 
-fn expand_route_impl(table: &Table, _facade: &TokenStream) -> TokenStream {
+fn expand_route_impl(table: &Table, facade: &TokenStream) -> TokenStream {
     let path_arms = table.routes.iter().map(|route| {
         let pattern = route_pattern(route);
         let body = if route.fields.is_empty() {
@@ -108,7 +108,7 @@ fn expand_route_impl(table: &Table, _facade: &TokenStream) -> TokenStream {
                     .iter()
                     .map(|(name, value)| (*name, value.as_str()))
                     .collect();
-                let __pattern = #_facade::__private::Pattern::parse(#full_path)
+                let __pattern = #facade::__private::Pattern::parse(#full_path)
                     .expect("routes! validated pattern");
                 __pattern
                     .reverse(&__borrowed)
@@ -138,6 +138,27 @@ fn expand_route_impl(table: &Table, _facade: &TokenStream) -> TokenStream {
                 match self {
                     #(#path_arms),*
                 }
+            }
+
+            /// Parse a location target into a typed navigation target.
+            ///
+            /// The path is matched against the generated route table,
+            /// captures are decoded with their declared types, and the raw
+            /// query and fragment are preserved on the returned
+            /// [`sundae::NavTarget`].
+            pub fn parse_target(
+                target: &str,
+            ) -> ::std::result::Result<#facade::NavTarget<Route>, #facade::MatchError> {
+                let route = Routes::new().at(target)?;
+                let split = #facade::split_target(target);
+                let mut parsed = #facade::NavTarget::new(route);
+                if let ::core::option::Option::Some(query) = split.query {
+                    parsed = parsed.with_query(query);
+                }
+                if let ::core::option::Option::Some(fragment) = split.fragment {
+                    parsed = parsed.with_fragment(fragment);
+                }
+                ::core::result::Result::Ok(parsed)
             }
         }
     }

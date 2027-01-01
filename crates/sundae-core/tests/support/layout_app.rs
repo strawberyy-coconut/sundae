@@ -10,7 +10,7 @@ use serde::Deserialize;
 use sundae_core::{
     Capture, Cmd as CoreCmd, FromRef, Guard, GuardResolution, HasCaptures, HasLayout, HasQuery,
     HasRouteInfo, HasShared, InstanceId, InstanceIdAllocator, InstanceKey, InstanceSet,
-    LayoutOwner, Nav, NavAccumulator, NodeId, Path, Query, RouteChain, RouteInfo, Scope,
+    LayoutOwner, Nav, NavAccumulator, NavTarget, NodeId, Path, Query, RouteChain, RouteInfo, Scope,
     UpstreamTarget, call_guard, call_init, call_update, drain_upstream, plan_transition,
     resolve_guards,
 };
@@ -350,6 +350,7 @@ fn guard_kind<R>(guard: &Guard<R>) -> &'static str {
     match guard {
         Guard::Allow => "allow",
         Guard::Redirect(_) => "redirect",
+        Guard::RedirectTo(_) => "redirect-to",
         Guard::NotFound => "not-found",
     }
 }
@@ -885,17 +886,35 @@ impl LayoutApp {
                 let fragment = self.fragment.clone();
                 self.resolve_to(route, query, fragment);
             }
+            Nav::PushTo(target) | Nav::ReplaceTo(target) => {
+                self.resolve_to(
+                    target.route().clone(),
+                    target.query_string().unwrap_or("").to_owned(),
+                    target.fragment().map(str::to_owned),
+                );
+            }
             Nav::Back | Nav::Forward => self.push_log("history-move"),
         }
     }
 
     fn resolve_to(&mut self, route: Route, query: String, fragment: Option<String>) {
         self.push_log(format!("resolve:{}", path_for(&route)));
-        let result = resolve_guards(route, |candidate| {
-            self.evaluate_guards(candidate, &query, fragment.as_deref())
+        let mut entered = NavTarget::new(route);
+        if !query.is_empty() {
+            entered = entered.with_query(query);
+        }
+        if let Some(fragment) = &fragment {
+            entered = entered.with_fragment(fragment.clone());
+        }
+        let result = resolve_guards(entered, |candidate, query, fragment| {
+            self.evaluate_guards(candidate, query, fragment)
         });
         match result {
-            Ok(GuardResolution::Allowed(route)) => self.commit(route, query, fragment),
+            Ok(GuardResolution::Allowed(target)) => self.commit(
+                target.route().clone(),
+                target.query_string().unwrap_or("").to_owned(),
+                target.fragment().map(str::to_owned),
+            ),
             Ok(GuardResolution::NotFound) => self.clear_to_not_found("not-found"),
             Err(error) => {
                 let chain = error

@@ -1,0 +1,1 @@
+Welcome to Ledger. This sidecar file was read at runtime by the app, not by the custom driver.

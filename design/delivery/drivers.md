@@ -35,8 +35,10 @@ Applications own their static files and hosting documents. For web, the applicat
 
 ## Configuration
 
-Driver settings are typed Rust builders in application code, never a config file: for example
-`WindowConfig` for the native window title. There is no `sundae.toml`, bundle request, profile, or
+Driver settings are typed Rust builders in application code, never a config file: `WindowConfig`
+(native) and `WebConfig` (web) carry title/defaults, app-supplied fonts and default font selection
+(D83). Every launch helper, including `run_app` and the low-level `run`/`run_with_subscription`
+helpers, takes the driver's config type. There is no `sundae.toml`, bundle request, profile, or
 output-directory option because drivers do not build anything.
 
 ## Built-in drivers
@@ -44,7 +46,7 @@ output-directory option because drivers do not build anything.
 - **vanilla** — native host: `NativeHistory`, iced window hosting, `run_app::<App>(WindowConfig)`,
   and low-level iced helpers. See [Native](native.md).
 - **web** — browser host: `WebHistory` over the browser History API, wasm iced WebGL hosting, and
-  `run_app::<App>()`. See [Web](web.md).
+  `run_app::<App>(WebConfig)`. See [Web](web.md).
 
 Both are ordinary downstream crates using no private library entry points. Removing one from the
 workspace does not require changes in the library.

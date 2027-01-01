@@ -18,9 +18,17 @@ use crate::runtime::{
 };
 use crate::{
     Cmd, Guard, GuardResolution, HasLayout, History, HistoryAction, HistoryEvent, InstanceId,
-    InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, RouteChain, UpstreamTarget,
+    InstanceIdAllocator, InstanceSet, LayoutOwner, Nav, NavTarget, RouteChain, UpstreamTarget,
     plan_transition, resolve_guards,
 };
+
+/// Outcome of resolving one candidate route through guards.
+struct RouteResolution {
+    /// The route mounted (or the navigation was denied to not-found).
+    allowed: bool,
+    /// At least one guard redirect changed the entered target.
+    redirected: bool,
+}
 
 /// A generated route value with the metadata the runtime needs.
 pub trait AppRoute: Clone + PartialEq + 'static {
@@ -444,7 +452,14 @@ impl<S: AppSpec> Runtime<S> {
     /// Resolve a location path (with optional query/fragment), guards, and
     /// mount state. This is the path for startup and external history events:
     /// the history already points at `target`, so no history operation is
-    /// recorded.
+    /// recorded for an allowed route.
+    ///
+    /// When a guard redirects to a different target (route, query, or
+    /// fragment), the history no longer matches the mounted location; `visit`
+    /// then records [`HistoryAction::Replace`] with the resolved location so
+    /// the host can flush it (see `HostedApp::visit_and_flush`). Init-driven
+    /// navigation resolved while mounting is also reported through
+    /// [`Self::pending_history_action`].
     pub fn visit(&mut self, target: &str) -> Result<(), MatchError> {
         self.pending_history = None;
         let split = split_target(target);
@@ -452,7 +467,13 @@ impl<S: AppSpec> Runtime<S> {
             Ok(route) => {
                 let query = split.query.unwrap_or("").to_owned();
                 let fragment = split.fragment.map(str::to_owned);
-                let _ = self.resolve_route(route, query, fragment);
+                let outcome = self.resolve_route(route, query, fragment);
+                if outcome.allowed
+                    && outcome.redirected
+                    && let Some(location) = self.location()
+                {
+                    self.pending_history = Some(HistoryAction::Replace(location));
+                }
                 let init_task = self.settle_pending_init();
                 if init_task.units() > 0 {
                     self.pending_tasks.push(init_task);
@@ -483,20 +504,19 @@ impl<S: AppSpec> Runtime<S> {
         match self.routes.at(target) {
             Ok(route) => {
                 let initial_location = format_location(&route.path(), &query, fragment.as_deref());
-                let initial_route = route.clone();
-                let allowed = self.resolve_route(route, query, fragment);
+                let outcome = self.resolve_route(route, query, fragment);
                 let init_task = self.settle_pending_init();
                 if init_task.units() > 0 {
                     self.pending_tasks.push(init_task);
                 }
                 let action = if let Some(init_action) = self.pending_history.take() {
                     init_action
-                } else if allowed {
+                } else if outcome.allowed {
                     let location = self.location().expect("allowed navigation mounted a route");
-                    if self.route.as_ref() == Some(&initial_route) {
-                        HistoryAction::Push(location)
-                    } else {
+                    if outcome.redirected {
                         HistoryAction::Replace(location)
+                    } else {
+                        HistoryAction::Push(location)
                     }
                 } else {
                     HistoryAction::Push(initial_location)
@@ -590,43 +610,71 @@ impl<S: AppSpec> Runtime<S> {
         initial: S::Route,
         query: String,
         fragment: Option<String>,
-    ) -> bool {
+    ) -> RouteResolution {
+        let initial_route = initial.clone();
+        let mut entered_target = NavTarget::new(initial);
+        if !query.is_empty() {
+            entered_target = entered_target.with_query(query);
+        }
+        if let Some(fragment) = &fragment {
+            entered_target = entered_target.with_fragment(fragment.clone());
+        }
+        let entered_query = entered_target.query_string().unwrap_or("").to_owned();
+        let entered_fragment = entered_target.fragment().map(str::to_owned);
+
         let resolution = {
             let app = &*self;
-            resolve_guards(initial, |candidate| {
-                app.evaluate_guards(candidate, &query, fragment.as_deref())
+            resolve_guards(entered_target, |candidate, query, fragment| {
+                app.evaluate_guards(candidate, query, fragment)
             })
         };
         self.guard_loop = None;
         match resolution {
-            Ok(GuardResolution::Allowed(route)) => {
-                self.commit(route, query, fragment);
-                true
+            Ok(GuardResolution::Allowed(target)) => {
+                let final_query = target.query_string().unwrap_or("").to_owned();
+                let final_fragment = target.fragment().map(str::to_owned);
+                let redirected = target.route() != &initial_route
+                    || final_query != entered_query
+                    || final_fragment != entered_fragment;
+                self.commit(target.route().clone(), final_query, final_fragment);
+                RouteResolution {
+                    allowed: true,
+                    redirected,
+                }
             }
             Ok(GuardResolution::NotFound) => {
                 self.clear_not_found();
-                false
+                RouteResolution {
+                    allowed: false,
+                    redirected: false,
+                }
             }
             Err(error) => {
                 self.guard_loop = Some(error.chain().to_vec());
                 self.clear_not_found();
-                false
+                RouteResolution {
+                    allowed: false,
+                    redirected: false,
+                }
             }
         }
     }
 
-    fn navigate_command(&mut self, route: S::Route, push: bool) -> Option<HistoryAction> {
-        let query = self.query.clone();
-        let fragment = self.fragment.clone();
+    fn navigate_command(
+        &mut self,
+        route: S::Route,
+        query: String,
+        fragment: Option<String>,
+        push: bool,
+    ) -> Option<HistoryAction> {
         let initial_location = format_location(&route.path(), &query, fragment.as_deref());
-        let initial_route = route.clone();
-        let allowed = self.resolve_route(route, query, fragment);
-        let location = if allowed {
+        let outcome = self.resolve_route(route, query, fragment);
+        let location = if outcome.allowed {
             self.location().expect("allowed route mounted")
         } else {
             initial_location
         };
-        let action = if push && (!allowed || self.route.as_ref() == Some(&initial_route)) {
+        let action = if push && (!outcome.allowed || !outcome.redirected) {
             HistoryAction::Push(location)
         } else {
             HistoryAction::Replace(location)
@@ -966,8 +1014,28 @@ impl<S: AppSpec> RuntimeApp for Runtime<S> {
 
     fn resolve_navigation(&mut self, navigation: Nav<S::Route>) -> Option<HistoryAction> {
         match navigation {
-            Nav::Push(route) => self.navigate_command(route, true),
-            Nav::Replace(route) => self.navigate_command(route, false),
+            Nav::Push(route) => {
+                let query = self.query.clone();
+                let fragment = self.fragment.clone();
+                self.navigate_command(route, query, fragment, true)
+            }
+            Nav::Replace(route) => {
+                let query = self.query.clone();
+                let fragment = self.fragment.clone();
+                self.navigate_command(route, query, fragment, false)
+            }
+            Nav::PushTo(target) => {
+                let route = target.route().clone();
+                let query = target.query_string().unwrap_or("").to_owned();
+                let fragment = target.fragment().map(str::to_owned);
+                self.navigate_command(route, query, fragment, true)
+            }
+            Nav::ReplaceTo(target) => {
+                let route = target.route().clone();
+                let query = target.query_string().unwrap_or("").to_owned();
+                let fragment = target.fragment().map(str::to_owned);
+                self.navigate_command(route, query, fragment, false)
+            }
             Nav::Back => Some(HistoryAction::Back),
             Nav::Forward => Some(HistoryAction::Forward),
         }

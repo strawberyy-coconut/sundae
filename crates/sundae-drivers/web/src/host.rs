@@ -2,26 +2,55 @@
 
 //! Iced WebGL canvas hosting for browser Sundae applications.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 pub use iced;
-use iced::{Element, Subscription, Task};
-use sundae::{History, HostedApp, RuntimeApp};
+use iced::{Element, Font, Subscription, Task};
+use sundae::{HostedApp, RuntimeApp};
 
 use crate::{BrowserWindowBackend, WebHistory};
+
+/// Browser host configuration supplied by the application in Rust.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct WebConfig {
+    /// Application-supplied fonts loaded at startup (typically `include_bytes!`).
+    pub fonts: Vec<Cow<'static, [u8]>>,
+    /// Optional default font applied to every widget.
+    pub default_font: Option<Font>,
+}
+
+impl WebConfig {
+    /// Create an empty browser host configuration.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Register an application-supplied font.
+    pub fn with_font(mut self, bytes: impl Into<Cow<'static, [u8]>>) -> Self {
+        self.fonts.push(bytes.into());
+        self
+    }
+
+    /// Set the default font, usually naming one of the registered fonts.
+    pub fn with_default_font(mut self, font: Font) -> Self {
+        self.default_font = Some(font);
+        self
+    }
+}
 
 /// Run a generated Sundae application on the `sundae-canvas` element.
 ///
 /// The browser has no native history callback, so the host polls
 /// [`WebHistory`] events and folds them back into the app alongside app
 /// subscriptions.
-pub fn run_app<A>() -> iced::Result
+pub fn run_app<A>(config: WebConfig) -> iced::Result
 where
     A: HostedApp + 'static,
     A::Message: Send + 'static,
     for<'a> A::View<'a>: Into<Element<'a, A::Message>> + 'a,
 {
-    run_with_subscription(boot::<A>, update::<A>, view::<A>, subscription::<A>)
+    run_with_subscription(config, boot::<A>, update::<A>, view::<A>, subscription::<A>)
 }
 
 enum HostMessage<M> {
@@ -39,10 +68,9 @@ where
     A: HostedApp,
     A::Message: Send + 'static,
 {
-    let history = WebHistory::browser();
+    let mut history = WebHistory::browser();
     let mut app = A::create();
-    let location = history.current_path();
-    app.visit(&location);
+    app.visit_and_flush(&mut history);
     let tasks = app.take_pending_tasks();
     (State { app, history }, tasks.map(HostMessage::App))
 }
@@ -120,12 +148,14 @@ where
     }
 }
 
-/// Run an iced browser application on the `sundae-canvas` element.
+/// Run an iced browser application on the `sundae-canvas` element with the
+/// browser driver's configuration.
 ///
 /// iced's wasm windowing replaces the hosting document's canvas element with
 /// its own WebGL canvas and drives the standard iced runtime, subscriptions,
 /// pointer and keyboard input.
 pub fn run<State, Message, Boot, Update, View>(
+    config: WebConfig,
     boot: Boot,
     update: Update,
     view: View,
@@ -137,12 +167,13 @@ where
     Update: Fn(&mut State, Message) -> Task<Message> + 'static,
     View: for<'a> Fn(&'a State) -> Element<'a, Message> + 'static,
 {
-    run_with_subscription(boot, update, view, |_| Subscription::none())
+    run_with_subscription(config, boot, update, view, |_| Subscription::none())
 }
 
 /// Run an iced browser application with a state-derived subscription on the
-/// `sundae-canvas` element.
+/// `sundae-canvas` element and the browser driver's configuration.
 pub fn run_with_subscription<State, Message, Boot, Update, View, SubscriptionFn>(
+    config: WebConfig,
     boot: Boot,
     update: Update,
     view: View,
@@ -158,8 +189,18 @@ where
 {
     let mut window = iced::window::Settings::default();
     window.platform_specific.target = Some("sundae-canvas".to_owned());
-    iced::application(boot, update, view)
+    let WebConfig {
+        fonts,
+        default_font,
+    } = config;
+    let mut application = iced::application(boot, update, view)
         .window(window)
-        .subscription(subscription)
-        .run()
+        .subscription(subscription);
+    for font in fonts {
+        application = application.font(font);
+    }
+    if let Some(font) = default_font {
+        application = application.default_font(font);
+    }
+    application.run()
 }

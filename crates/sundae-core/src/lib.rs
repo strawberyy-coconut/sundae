@@ -37,8 +37,8 @@ pub use app::{
 pub use capture::parse_capture;
 pub use chain::{RouteChain, TransitionPlan, plan_transition};
 pub use cmd::{
-    Cmd, CommandParts, ConflictPolicy, Nav, NavAccumulator, NavConflict, UpstreamFromLayout,
-    UpstreamTarget,
+    Cmd, CommandParts, ConflictPolicy, Nav, NavAccumulator, NavConflict, NavTarget,
+    UpstreamFromLayout, UpstreamTarget,
 };
 #[doc(hidden)]
 pub use contract::{

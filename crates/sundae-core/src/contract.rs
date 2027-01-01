@@ -44,6 +44,7 @@ pub trait Page: Sized + 'static {
 /// Build a page through its generated `init` contract impl.
 pub trait PageInit<'a, C>: Page {
     /// Run `init` with extractors taken from `ctx`.
+    #[allow(clippy::type_complexity)]
     fn call_init(ctx: &'a C) -> (Self, Cmd<Self::Message, Self::Upstream, Self::Route>);
 }
 
@@ -73,6 +74,7 @@ pub trait PageSubscriptions<'a, C>: Page {
 }
 
 /// Build a page through its generated `init` contract impl.
+#[allow(clippy::type_complexity)]
 pub fn page_init<'a, P, C>(ctx: &'a C) -> (P, Cmd<P::Message, P::Upstream, P::Route>)
 where
     P: Page + PageInit<'a, C>,
@@ -123,6 +125,7 @@ pub trait Layout: LayoutOwner + Sized {
 /// Build a layout through its generated `init` contract impl.
 pub trait LayoutInit<'a, C>: Layout {
     /// Run `init` with extractors taken from `ctx`.
+    #[allow(clippy::type_complexity)]
     fn call_init(
         ctx: &'a C,
     ) -> (
@@ -160,6 +163,7 @@ pub trait LayoutSubscriptions<'a, C>: Layout {
 }
 
 /// Build a layout through its generated `init` contract impl.
+#[allow(clippy::type_complexity)]
 pub fn layout_init<'a, P, C>(
     ctx: &'a C,
 ) -> (P, Cmd<<P as LayoutOwner>::Message, P::Upstream, P::Route>)

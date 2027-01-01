@@ -472,9 +472,21 @@ impl RuntimeApp for FixtureApp {
 
     fn resolve_navigation(&mut self, navigation: Nav<Route>) -> Option<HistoryAction> {
         self.push_log(format!("resolve:{navigation:?}"));
-        let (push, mut target) = match navigation {
-            Nav::Push(route) => (true, route),
-            Nav::Replace(route) => (false, route),
+        let (push, mut target, query, fragment) = match navigation {
+            Nav::Push(route) => (true, route, String::new(), None),
+            Nav::Replace(route) => (false, route, String::new(), None),
+            Nav::PushTo(target) => (
+                true,
+                target.route().clone(),
+                target.query_string().unwrap_or("").to_owned(),
+                target.fragment().map(str::to_owned),
+            ),
+            Nav::ReplaceTo(target) => (
+                false,
+                target.route().clone(),
+                target.query_string().unwrap_or("").to_owned(),
+                target.fragment().map(str::to_owned),
+            ),
             Nav::Back => {
                 self.push_log("history:move");
                 return Some(HistoryAction::Back);
@@ -496,7 +508,15 @@ impl RuntimeApp for FixtureApp {
         }
 
         self.apply_route(target.clone());
-        let location = route_path(&target);
+        let mut location = route_path(&target);
+        if !query.is_empty() {
+            location.push('?');
+            location.push_str(&query);
+        }
+        if let Some(fragment) = &fragment {
+            location.push('#');
+            location.push_str(fragment);
+        }
         if target != initial {
             Some(HistoryAction::Replace(location))
         } else if push {

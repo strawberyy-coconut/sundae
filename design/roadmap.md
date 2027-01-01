@@ -10,23 +10,29 @@ order for the next work; each step should produce tests the next step depends on
 The library is implemented and tested:
 
 - Route tree, `sundae-routing` path rules, matchit validation, reverse routing, and instance chains.
-- Commands, navigation intents, turn ordering, ancestor message draining, and stale-result rejection.
+- Commands, navigation intents (including explicit `NavTarget` query/fragment targets), turn ordering,
+  ancestor message draining, and stale-result rejection.
+- Guard return-to via `Guard::RedirectTo`, `RouteInfo::location()`, and generated
+  `Route::parse_target`; initial/external guard redirects record `HistoryAction::Replace` and hosts
+  boot with `HostedApp::visit_and_flush`.
 - `routes!` topology macro with compile-fail coverage, hidden generated internals, root state scope support, and explicit-effect command aliases.
 - Layouts, extractors (`FromRef`, `Scope`, `Path<T>`, `PathTail`, `Query<T>`, `RouteInfo`), guards,
   the root shared-state scope, and owner-scoped commands.
 - `History`/`HistoryAction`/`HistoryEvent`/`MemoryHistory`, `HostedApp`, `RuntimeApp`, and iced
   `Task`/`Subscription` plumbing.
-- `examples/field-notes/iced`: a custom iced host depending on `field-notes-app`, `sundae`, and
-  `iced`, with no driver crate in its tree.
+- `examples/ledger/driver`: a custom third driver outside `crates/sundae-drivers/`, built on the
+  public facade plus iced, with a typed `Config` and a file-persisted `History`.
 
 The platform drivers are implemented and tested:
 
 - `sundae-vanilla-driver`: `NativeHistory`, iced window hosting, `run_app`/`WindowConfig`, and
   headless route check.
 - `sundae-web-driver`: `WebHistory`/browser history backends and wasm iced WebGL hosting with
-  `run_app`.
-- `examples/field-notes` split into `app`, `iced`, `native`, and `web`, with the shared app crate
-  depending only on `sundae` and the web launcher owning its static hosting files.
+  `run_app(WebConfig)`; both drivers expose typed font configuration (`with_font`,
+  `with_default_font`).
+- Three single-driver validation apps live under `examples/`: Field Notes (native only), Guestbook
+  (web only), and Ledger (custom driver under `examples/ledger/driver`). Each owns its assets and
+  build/serve files and records results in its own `FINDINGS.md`.
 
 Removed and not planned to return inside the library: `sundae-kit`, platform capability traits and
 providers, the `sundae-build` hook engine, `sundae.toml` and config tables, asset macros and
@@ -52,8 +58,8 @@ CLI, and the generic delivery-driver contract (D61–D72, D80).
   when real applications need it; platform drivers then implement it.
 - Decide whether a downstream umbrella crate is warranted now that `field-notes` depends on a driver
   crate directly.
-- Keep the Field Notes web launcher's app-owned HTML/bootstrap and manual build instructions working
-  as the reference for hosting without a bundler.
+- Keep the Guestbook web launcher's app-owned HTML/bootstrap, build script, SPA-fallback server, and
+  manual build instructions working as the reference for hosting without a bundler.
 
 ## 3. Future library features
 

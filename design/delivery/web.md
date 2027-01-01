@@ -17,13 +17,16 @@ system font database).
 
 ## Hosting
 
-- On `wasm32`, `run_app::<App>()` is the standard browser host: it owns a `WebHistory` over
-  `BrowserWindowBackend`, creates the generated app with `HostedApp::create()`, visits the current
-  location, wraps app messages so the iced runtime can also poll history events, maps generated
-  subscriptions into the host subscription, and drains history actions. Generated web entrypoints
-  only call this function.
-- `run` and `run_with_subscription` are low-level iced browser application helpers; `iced` is
-  re-exported.
+- On `wasm32`, `run_app::<App>(WebConfig::new())` is the standard browser host: it owns a
+  `WebHistory` over `BrowserWindowBackend`, creates the generated app with `HostedApp::create()`,
+  boots with `visit_and_flush` (applying an initial guard redirect as a history replace), wraps app
+  messages so the iced runtime can also poll history events, maps generated subscriptions into the
+  host subscription, and drains history actions. Generated web entrypoints only call this function.
+- `WebConfig` is a typed Rust builder. `with_font(bytes)` registers an app-supplied font
+  (typically `include_bytes!`) alongside the bundled fallback and `with_default_font(font)` selects
+  the default font. `WebConfig::new()` registers no extra fonts and keeps the bundled fallback.
+- `run` and `run_with_subscription` are low-level iced browser application helpers and take the
+  same `WebConfig`; `iced` is re-exported.
 - `WebHistory<B>` implements `sundae::History` over a `BrowserHistoryBackend`:
   `MemoryHistoryBackend` is for host tests; `BrowserWindowBackend` uses `window.history` and
   `popstate` (wasm only). `push`/`replace` map to `history.pushState`/`replaceState`; back/forward
@@ -39,7 +42,8 @@ The driver does not compile wasm, stage bundles, write HTML, or serve files (D80
 owns those pieces, just as it owns its static files (D70):
 
 - A hosting document with a `sundae-canvas` element and a small module script that initializes the
-  wasm-bindgen output. A minimal example lives in `examples/field-notes/web/site/`.
+  wasm-bindgen output. A minimal example lives in `examples/guestbook/web/site/`, with the app's
+  own build and SPA-fallback server scripts beside it (`build.sh`, `serve.py`).
 - Ordinary build commands: `cargo build --target wasm32-unknown-unknown` and
   `wasm-bindgen --target web --no-typescript --out-dir <dir> --out-name <name> ...`, followed by
   serving the output with any static file host.
@@ -57,6 +61,10 @@ storage, HTTP, clipboard, or timer providers (D62) and no asset fetch helper (D7
 browser crates such as `gloo` and `web-sys` directly, or wrap them in their own platform module when
 sharing code with native. Browser runtime permissions, such as clipboard access, are handled by the
 application as ordinary messages.
+
+The web host's initial boot uses `HostedApp::visit_and_flush`, so a guard redirect on a direct load
+replaces the denied URL before the first frame; browser back/forward events are flushed after each
+`HistoryEvent`, so redirects during popstate also update the URL.
 
 The single planned future driver extension is persistent state storage through a library-defined
 trait implemented by each platform driver.

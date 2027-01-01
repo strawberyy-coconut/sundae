@@ -25,8 +25,8 @@ Sundae is in early implementation. The design lives in [`design/`](design/README
 
 | Crate | Role |
 |---|---|
-| [`sundae-vanilla-driver`](crates/sundae-drivers/vanilla) | Native host: `NativeHistory`, `WindowConfig`, and iced window hosting (`run_app`) |
-| [`sundae-web-driver`](crates/sundae-drivers/web) | Browser host: `WebHistory`/browser history backends and wasm iced hosting (`run_app`) |
+| [`sundae-vanilla-driver`](crates/sundae-drivers/vanilla) | Native host: `NativeHistory`, `WindowConfig` (title, fonts, default font), and iced window hosting (`run_app`) |
+| [`sundae-web-driver`](crates/sundae-drivers/web) | Browser host: `WebHistory`/browser history backends, `WebConfig` (fonts, default font), and wasm iced hosting (`run_app`) |
 
 Rules enforced by [`scripts/check-deps.sh`](scripts/check-deps.sh):
 
@@ -38,11 +38,19 @@ Rules enforced by [`scripts/check-deps.sh`](scripts/check-deps.sh):
   They do not compile, bundle, or serve applications, and there is no CLI or config file.
 - The library owns no asset abstraction; applications own static files and platform I/O.
 
-## Example
+## Validation apps
 
-- [`examples/field-notes`](examples/field-notes) — one shared app crate consumed unchanged by three
-  launchers: `native` (`sundae-vanilla-driver`), `web` (`sundae-web-driver`), and `iced` (a custom
-  iced host with a hand-written `History` implementation and no driver crate).
+Each validation app focuses on one driver and owns its own assets and build/serve files. Each keeps
+a `FINDINGS.md` recording what the exercise revealed.
+
+| Example | Driver | Focus |
+|---|---|---|
+| [`examples/field-notes`](examples/field-notes) | `sundae-vanilla-driver` (native only) | sidecar asset from disk, app font config, form validation, stale page-task result, `--headless` |
+| [`examples/guestbook`](examples/guestbook) | `sundae-web-driver` (web only) | browser history, deep links/reloads, query/fragment navigation, typed guard return-to, fetched/embedded assets, app font config |
+| [`examples/ledger`](examples/ledger) | custom driver under `examples/ledger/driver` | full third driver on the public facade: host loop, typed config, file-persisted `History`, page-owned subscription |
+
+`examples/ledger/launcher` depends on the custom driver like any other app; the driver consumes
+only the public `sundae` facade and `iced`. No validation app imports `sundae::__private`.
 
 ## Development
 
@@ -52,17 +60,17 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ./scripts/check-deps.sh
 
-# Custom iced launcher (Field Notes; no driver crate)
-cargo run --manifest-path examples/field-notes/iced/Cargo.toml
+# Native validation app (Field Notes)
+cargo run -p field-notes-native
+cargo run -p field-notes-native -- --headless /notes/2
 
-# Native app (Field Notes)
-cargo run --manifest-path examples/field-notes/native/Cargo.toml
-# Headless route check
-cargo run --manifest-path examples/field-notes/native/Cargo.toml -- --headless /notes/2
+# Web validation app (Guestbook)
+(cd examples/guestbook/web && ./build.sh && python3 serve.py 8080)
+
+# Custom-driver validation app (Ledger)
+cargo run -p ledger-launcher
+cargo run -p ledger-launcher -- --headless /entries/2
 ```
-
-The web launcher owns its wasm build and hosting document; see
-[`examples/field-notes/web/README.md`](examples/field-notes/web/README.md).
 
 ## License
 

@@ -37,16 +37,153 @@ where
     }
 }
 
+/// Encode one query component using the `application/x-www-form-urlencoded` rules
+/// that [`serde_urlencoded`] uses when parsing `Query<T>`.
+fn encode_query_component(input: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut encoded = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
+                encoded.push(byte as char);
+            }
+            b' ' => encoded.push('+'),
+            other => {
+                encoded.push('%');
+                encoded.push(HEX[(other >> 4) as usize] as char);
+                encoded.push(HEX[(other & 0x0f) as usize] as char);
+            }
+        }
+    }
+    encoded
+}
+
+/// A typed navigation target: a route plus an explicit query string and fragment.
+///
+/// [`Cmd::push`] and [`Cmd::replace`] keep the current location's query and
+/// fragment. [`Cmd::push_to`] and [`Cmd::replace_to`] take a `NavTarget`
+/// instead: the target's query and fragment **replace** the current ones, so
+/// an absent query or fragment clears it.
+///
+/// ```
+/// use sundae_core::{Cmd, NavTarget};
+///
+/// #[derive(Clone, PartialEq, Debug)]
+/// enum Route {
+///     Wall,
+/// }
+///
+/// let target = NavTarget::new(Route::Wall)
+///     .with_param("filter", "pinned")
+///     .with_fragment("list");
+/// assert_eq!(target.query_string(), Some("filter=pinned"));
+/// let command: Cmd<(), (), Route> = Cmd::push_to(target);
+/// assert!(command.navigation().is_some());
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NavTarget<R> {
+    route: R,
+    query: Option<String>,
+    fragment: Option<String>,
+}
+
+impl<R> NavTarget<R> {
+    /// Create a target for `route` with no query string and no fragment.
+    pub fn new(route: R) -> Self {
+        Self {
+            route,
+            query: None,
+            fragment: None,
+        }
+    }
+
+    /// The typed route being navigated to.
+    pub fn route(&self) -> &R {
+        &self.route
+    }
+
+    /// The raw query string without the leading `?`, if any.
+    pub fn query_string(&self) -> Option<&str> {
+        self.query.as_deref()
+    }
+
+    /// The raw fragment without the leading `#`, if any.
+    pub fn fragment(&self) -> Option<&str> {
+        self.fragment.as_deref()
+    }
+
+    /// Replace the query string with a raw, already-encoded query.
+    ///
+    /// A leading `?` is stripped; an empty string clears the query.
+    pub fn with_query(mut self, raw: impl Into<String>) -> Self {
+        let raw = raw.into();
+        let raw = raw.strip_prefix('?').unwrap_or(&raw);
+        self.query = if raw.is_empty() {
+            None
+        } else {
+            Some(raw.to_owned())
+        };
+        self
+    }
+
+    /// Append one percent-encoded `name=value` pair to the query string.
+    ///
+    /// Existing raw query parameters are preserved, separated by `&`.
+    pub fn with_param(mut self, name: &str, value: &str) -> Self {
+        let pair = format!(
+            "{}={}",
+            encode_query_component(name),
+            encode_query_component(value)
+        );
+        self.query = Some(match self.query.take() {
+            Some(existing) if !existing.is_empty() => format!("{existing}&{pair}"),
+            _ => pair,
+        });
+        self
+    }
+
+    /// Replace the fragment with a raw fragment.
+    ///
+    /// A leading `#` is stripped; an empty string clears the fragment.
+    pub fn with_fragment(mut self, fragment: impl Into<String>) -> Self {
+        let fragment = fragment.into();
+        let fragment = fragment.strip_prefix('#').unwrap_or(&fragment);
+        self.fragment = if fragment.is_empty() {
+            None
+        } else {
+            Some(fragment.to_owned())
+        };
+        self
+    }
+
+    /// Map the route value while preserving the query string and fragment.
+    pub fn map<O>(self, f: impl FnOnce(R) -> O) -> NavTarget<O> {
+        NavTarget {
+            route: f(self.route),
+            query: self.query,
+            fragment: self.fragment,
+        }
+    }
+}
+
 /// A navigation intent carried by a command.
 ///
 /// Routes are generated values; `Back` and `Forward` ask the history implementation to
 /// move and wait for the resulting history event.
+///
+/// `Push` and `Replace` preserve the current query string and fragment.
+/// `PushTo` and `ReplaceTo` carry an explicit [`NavTarget`] whose query and
+/// fragment replace the current ones.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Nav<R> {
-    /// Push a new history entry for the route.
+    /// Push a new history entry for the route, preserving query and fragment.
     Push(R),
-    /// Replace the current history entry with the route.
+    /// Replace the current history entry with the route, preserving query and fragment.
     Replace(R),
+    /// Push a new history entry for an explicit target.
+    PushTo(NavTarget<R>),
+    /// Replace the current history entry with an explicit target.
+    ReplaceTo(NavTarget<R>),
     /// Move back one history entry.
     Back,
     /// Move forward one history entry.
@@ -57,10 +194,13 @@ impl<R: PartialEq> Nav<R> {
     /// Whether two intents are the same request and can be coalesced.
     ///
     /// `Push(a)` and `Replace(a)` disagree even when they name the same route.
+    /// Target intents compare route, query string, and fragment.
     pub fn same_intent(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Push(first), Self::Push(second))
             | (Self::Replace(first), Self::Replace(second)) => first == second,
+            (Self::PushTo(first), Self::PushTo(second))
+            | (Self::ReplaceTo(first), Self::ReplaceTo(second)) => first == second,
             (Self::Back, Self::Back) | (Self::Forward, Self::Forward) => true,
             _ => false,
         }
@@ -72,6 +212,8 @@ impl<R> Nav<R> {
         match self {
             Self::Push(_) => "Push",
             Self::Replace(_) => "Replace",
+            Self::PushTo(_) => "PushTo",
+            Self::ReplaceTo(_) => "ReplaceTo",
             Self::Back => "Back",
             Self::Forward => "Forward",
         }
@@ -82,6 +224,8 @@ impl<R> Nav<R> {
         match self {
             Self::Push(route) => Nav::Push(f(route)),
             Self::Replace(route) => Nav::Replace(f(route)),
+            Self::PushTo(target) => Nav::PushTo(target.map(f)),
+            Self::ReplaceTo(target) => Nav::ReplaceTo(target.map(f)),
             Self::Back => Nav::Back,
             Self::Forward => Nav::Forward,
         }
@@ -296,6 +440,30 @@ impl<M: 'static, U, R> Cmd<M, U, R> {
             tasks: Task::none(),
             upstream: Vec::new(),
             navigation: Some(Nav::Replace(route)),
+        }
+    }
+
+    /// A command requesting a new history entry for an explicit target.
+    ///
+    /// Unlike [`Cmd::push`], the target's query string and fragment replace the
+    /// current ones (an absent query or fragment clears it).
+    pub fn push_to(target: NavTarget<R>) -> Self {
+        Self {
+            tasks: Task::none(),
+            upstream: Vec::new(),
+            navigation: Some(Nav::PushTo(target)),
+        }
+    }
+
+    /// A command replacing the current history entry with an explicit target.
+    ///
+    /// Unlike [`Cmd::replace`], the target's query string and fragment replace
+    /// the current ones (an absent query or fragment clears it).
+    pub fn replace_to(target: NavTarget<R>) -> Self {
+        Self {
+            tasks: Task::none(),
+            upstream: Vec::new(),
+            navigation: Some(Nav::ReplaceTo(target)),
         }
     }
 
@@ -527,6 +695,45 @@ mod tests {
 
     type Message = ();
     type TestCmd<T = Message> = Cmd<T, Upstream, Route>;
+
+    #[test]
+    fn nav_target_encodes_params_and_formats_query_components() {
+        let target = NavTarget::new(Route::Home)
+            .with_param("next", "/compose?from=deep#top")
+            .with_fragment("#section");
+        assert_eq!(
+            target.query_string(),
+            Some("next=%2Fcompose%3Ffrom%3Ddeep%23top")
+        );
+        assert_eq!(target.fragment(), Some("section"));
+
+        let raw = NavTarget::new(Route::Home)
+            .with_query("?filter=pinned")
+            .with_param("q", "a b&c");
+        assert_eq!(raw.query_string(), Some("filter=pinned&q=a+b%26c"));
+
+        let cleared = target.with_query("").with_fragment("");
+        assert_eq!(cleared.query_string(), None);
+        assert_eq!(cleared.fragment(), None);
+    }
+
+    #[test]
+    fn target_navigation_intents_compare_and_map_whole_targets() {
+        let base = NavTarget::new(Route::Home).with_param("filter", "pinned");
+        let same = NavTarget::new(Route::Home).with_param("filter", "pinned");
+        let other_query = NavTarget::new(Route::Home).with_param("filter", "all");
+        assert!(Nav::PushTo(base.clone()).same_intent(&Nav::PushTo(same.clone())));
+        assert!(!Nav::PushTo(base.clone()).same_intent(&Nav::PushTo(other_query)));
+        assert!(!Nav::PushTo(base.clone()).same_intent(&Nav::Push(Route::Home)));
+        assert!(!Nav::PushTo(base.clone()).same_intent(&Nav::ReplaceTo(base.clone())));
+
+        let mapped = Nav::PushTo(base).map(|_| Route::Login);
+        assert_eq!(
+            mapped,
+            Nav::PushTo(NavTarget::new(Route::Login).with_param("filter", "pinned"))
+        );
+        assert_eq!(Nav::PushTo(same).kind(), "PushTo");
+    }
 
     #[test]
     fn batch_panics_on_conflict_under_panic_policy() {

@@ -145,7 +145,24 @@ pub trait HostedApp: RuntimeApp + 'static {
     fn create() -> Self;
 
     /// Resolve and mount a location, such as the history's initial path.
+    ///
+    /// A guard redirect during `visit` records a pending
+    /// [`HistoryAction::Replace`]; call [`HostedApp::visit_and_flush`] with the
+    /// host history to apply it.
     fn visit(&mut self, location: &str);
+
+    /// Resolve the history's current location and apply any history action the
+    /// resolution produced.
+    ///
+    /// Equivalent to `visit(&history.current_path())` followed by
+    /// `flush_history(history)`. Hosts should use this at startup so an
+    /// initial guard redirect or init navigation replaces the recorded
+    /// location instead of leaving history at the denied one.
+    fn visit_and_flush(&mut self, history: &mut impl History) {
+        let location = history.current_path();
+        self.visit(&location);
+        self.flush_history(history);
+    }
 
     /// The current resolved location including preserved query and fragment.
     fn location(&self) -> Option<String>;

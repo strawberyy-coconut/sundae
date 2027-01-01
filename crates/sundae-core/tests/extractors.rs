@@ -9,8 +9,8 @@ use std::marker::PhantomData;
 use serde::Deserialize;
 use sundae_core::{
     Cmd as CoreCmd, Extractor, FromRef, Guard, GuardResolution, HasCaptures, HasLayout,
-    HasPathTail, HasQuery, HasRouteInfo, HasShared, LayoutOwner, Path, Query, QueryError,
-    RouteInfo, Scope, UpstreamTarget, call_guard, call_init, call_update, call_view,
+    HasPathTail, HasQuery, HasRouteInfo, HasShared, LayoutOwner, NavTarget, Path, Query,
+    QueryError, RouteInfo, Scope, UpstreamTarget, call_guard, call_init, call_update, call_view,
     resolve_guards,
 };
 use sundae_routing::PathTail;
@@ -242,12 +242,15 @@ fn guard_redirects_resolve_through_current_state() {
     let shared = shared(false);
     let ctx = context(&shared, None, &[], "", RouteInfo::from_target("/admin"));
 
-    let resolved = resolve_guards(Route::Admin, |route| match route {
+    let resolved = resolve_guards(NavTarget::new(Route::Admin), |route, _, _| match route {
         Route::Admin => call_guard(guard_admin, &ctx),
         Route::Login => Guard::Allow,
     })
     .unwrap();
-    assert_eq!(resolved, GuardResolution::Allowed(Route::Login));
+    assert_eq!(
+        resolved,
+        GuardResolution::Allowed(NavTarget::new(Route::Login))
+    );
 }
 
 // --- Page and layout lifecycle adapters -------------------------------------

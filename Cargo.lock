@@ -549,15 +549,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 name = "field-notes-app"
 version = "0.1.0"
 dependencies = [
- "sundae",
-]
-
-[[package]]
-name = "field-notes-iced"
-version = "0.1.0"
-dependencies = [
- "field-notes-app",
- "iced",
+ "futures",
  "sundae",
 ]
 
@@ -566,17 +558,7 @@ name = "field-notes-native"
 version = "0.1.0"
 dependencies = [
  "field-notes-app",
- "sundae",
  "sundae-vanilla-driver",
-]
-
-[[package]]
-name = "field-notes-web"
-version = "0.1.0"
-dependencies = [
- "field-notes-app",
- "sundae-web-driver",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -878,6 +860,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fdf242682df893b86f33a73828fb09ca4b2d3bb6cc95249707fc684d27484b91"
 dependencies = [
  "bitflags 2.13.3",
+]
+
+[[package]]
+name = "guestbook-app"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "sundae",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "guestbook-web"
+version = "0.1.0"
+dependencies = [
+ "guestbook-app",
+ "sundae-web-driver",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1277,6 +1281,30 @@ checksum = "1618d4ebd923e97d67e7cd363d80aef35fe961005cbbbb3d2dad8bdd1bc63440"
 dependencies = [
  "arrayvec",
  "smallvec",
+]
+
+[[package]]
+name = "ledger-app"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "sundae",
+]
+
+[[package]]
+name = "ledger-driver"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "sundae",
+]
+
+[[package]]
+name = "ledger-launcher"
+version = "0.1.0"
+dependencies = [
+ "ledger-app",
+ "ledger-driver",
 ]
 
 [[package]]

@@ -120,8 +120,81 @@ check_example_forbidden() {
     done
 }
 
-EXAMPLE_PACKAGE="field-notes-app" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver
-EXAMPLE_PACKAGE="field-notes-iced" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver
+check_example_direct_forbidden() {
+    local manifest="$1"
+    shift
+    local package_args=()
+    if [[ -n "${EXAMPLE_PACKAGE:-}" ]]; then
+        package_args=(-p "$EXAMPLE_PACKAGE")
+    fi
+    if [[ -n "${EXAMPLE_TARGET:-}" ]]; then
+        package_args+=(--target "$EXAMPLE_TARGET")
+    fi
+    local tree
+    tree="$(cargo tree --manifest-path "$manifest" "${package_args[@]}" --depth 1 --prefix none --edges normal 2>/dev/null || true)"
+    for forbidden in "$@"; do
+        if grep -Eq "^${forbidden}( |$)" <<<"$tree"; then
+            echo "error: ${manifest} (${EXAMPLE_PACKAGE:-workspace}) must not directly depend on ${forbidden}" >&2
+            fail=1
+        fi
+    done
+}
+
+check_example_required_direct() {
+    local manifest="$1"
+    shift
+    local package_args=()
+    if [[ -n "${EXAMPLE_PACKAGE:-}" ]]; then
+        package_args=(-p "$EXAMPLE_PACKAGE")
+    fi
+    if [[ -n "${EXAMPLE_TARGET:-}" ]]; then
+        package_args+=(--target "$EXAMPLE_TARGET")
+    fi
+    local tree
+    tree="$(cargo tree --manifest-path "$manifest" "${package_args[@]}" --depth 1 --prefix none --edges normal 2>/dev/null || true)"
+    for required in "$@"; do
+        if ! grep -Eq "^${required}( |$)" <<<"$tree"; then
+            echo "error: ${manifest} (${EXAMPLE_PACKAGE:-workspace}) must directly depend on ${required}" >&2
+            fail=1
+        fi
+    done
+}
+
+# Validation apps are single-target and single-driver. Each app crate depends
+# only on the `sundae` facade (plus app-owned platform crates); each launcher
+# touches only its own driver crate.
+EXAMPLE_PACKAGE="field-notes-app" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="field-notes-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver
+EXAMPLE_PACKAGE="field-notes-native" check_example_forbidden Cargo.toml sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="field-notes-native" check_example_direct_forbidden Cargo.toml sundae sundae-core sundae-macros sundae-routing sundae-web-driver
+EXAMPLE_PACKAGE="field-notes-native" check_example_required_direct Cargo.toml sundae-vanilla-driver
+
+EXAMPLE_PACKAGE="guestbook-app" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="guestbook-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver
+EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-web" check_example_forbidden Cargo.toml sundae-vanilla-driver ledger-driver
+EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-web" check_example_direct_forbidden Cargo.toml sundae sundae-core sundae-macros sundae-routing sundae-vanilla-driver
+EXAMPLE_TARGET="wasm32-unknown-unknown" EXAMPLE_PACKAGE="guestbook-web" check_example_required_direct Cargo.toml sundae-web-driver
+
+EXAMPLE_PACKAGE="ledger-app" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="ledger-app" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver ledger-driver
+EXAMPLE_PACKAGE="ledger-driver" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver ledger-app
+EXAMPLE_PACKAGE="ledger-driver" check_example_direct_forbidden Cargo.toml sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver ledger-app
+EXAMPLE_PACKAGE="ledger-driver" check_example_required_direct Cargo.toml sundae
+EXAMPLE_PACKAGE="ledger-launcher" check_example_forbidden Cargo.toml sundae-vanilla-driver sundae-web-driver
+EXAMPLE_PACKAGE="ledger-launcher" check_example_direct_forbidden Cargo.toml sundae sundae-core sundae-macros sundae-routing sundae-vanilla-driver sundae-web-driver
+
+# Validation apps prove the public surface only: no example source may import
+# the hidden macro-support module.
+example_sources=()
+while IFS= read -r file; do
+    example_sources+=("$file")
+done < <(find examples -path '*/src/*.rs' -not -path '*/target/*' | sort)
+private_hits="$(grep -n '__private' "${example_sources[@]}" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)"
+if [[ -n "$private_hits" ]]; then
+    echo "error: validation apps must use only the public sundae facade (found __private)" >&2
+    echo "$private_hits" >&2
+    fail=1
+fi
 
 if [[ "$fail" -ne 0 ]]; then
     exit 1

@@ -4,9 +4,12 @@
 //! only names the generated `App` and the window configuration.
 
 use field_notes_app::routes;
+use sundae_vanilla_driver::{WindowConfig, iced};
 
-fn main() -> sundae_vanilla_driver::iced::Result {
-    sundae_vanilla_driver::run_app::<routes::App>(sundae_vanilla_driver::WindowConfig::new(
-        "Field Notes",
-    ))
+fn main() -> iced::Result {
+    sundae_vanilla_driver::run_app::<routes::App>(
+        WindowConfig::new("Field Notes")
+            .with_font(include_bytes!("../../app/assets/NoteSans.ttf"))
+            .with_default_font(iced::Font::with_name("Cantarell")),
+    )
 }

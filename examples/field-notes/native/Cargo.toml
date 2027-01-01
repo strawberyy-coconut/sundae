@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 field-notes-app = { path = "../app" }
-sundae = { path = "../../../crates/sundae" }
 sundae-vanilla-driver = { path = "../../../crates/sundae-drivers/vanilla" }
 
 [lints]

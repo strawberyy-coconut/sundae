@@ -68,7 +68,7 @@ that runtime with its route accessors; core blanket implementations supply its `
   resolution, init-command settlement, then task/subscription collection);
 - `App::location()`, `pending_history_action()`, `take_history_action()`, `flush_history(history)`,
   `update_with_history(history, message)`, `handle_history_event(event)`, and `navigate(history, target)`
-  for history integration;
+  for history integration; a guard redirect during `visit` records a pending `Replace`;
 - `App::take_pending_tasks()` for tasks produced while mounting during a direct `visit`;
 - `App::view()` for the active page and layout chain as a message-mapped `Element` (generic layout
   views receive the mapped outlet as their final parameter and lift their own message through
@@ -82,14 +82,15 @@ that runtime with its route accessors; core blanket implementations supply its `
   with history actions reported for the host to apply and subscriptions collected after the chain settles;
 - `App::route()`, `page_id()`, `layout_ids()`, `guard_loop()`, and generated `page_*`/`layout_*`
   accessors named after the route variant in snake case;
-- `HostedApp` for the default-shared app: driver crates call `A::create()`, `visit`,
-  `update_with_effects`, `flush_history`, `handle_history_event`, `take_pending_tasks`,
-  `subscriptions`, and `view` without each app copying a platform host loop.
+- `HostedApp` for the default-shared app: driver crates call `A::create()`, `visit` (or the
+  provided `visit_and_flush(history)` for startup), `update_with_effects`, `flush_history`,
+  `handle_history_event`, `take_pending_tasks`, `subscriptions`, and `view` without each app
+  copying a platform host loop.
 
 The generated app implements `HostedApp` with `type View<'a> = sundae::Element<'a, AppMessage>`.
-Platform hosts live in the driver crates: `sundae_vanilla_driver::run_app::<App>()` and
-`sundae_web_driver::run_app::<App>()` own the iced application callbacks, history implementation,
-not-found fallback, and (native) `--headless`/`SUNDAE_HEADLESS` mode. The browser host
+Platform hosts live in the driver crates: `sundae_vanilla_driver::run_app::<App>(WindowConfig)` and
+`sundae_web_driver::run_app::<App>(WebConfig)` own the iced application callbacks, history
+implementation, not-found fallback, fonts, and (native) `--headless`/`SUNDAE_HEADLESS` mode. The browser host
 also wraps app messages so it can poll history and lifts generated subscriptions into the same
 message type. A generated application's `src/main.rs` only names `routes::App` and calls the driver's
 `run_app`.
@@ -98,10 +99,37 @@ message type. A generated application's `src/main.rs` only names `routes::App` a
 replacements apply after guards allow, guard redirects become replacements, and `Back`/`Forward`
 ask the `History` implementation to move without remounting until the resulting history event is delivered through
 `App::visit`/`handle_history_event`. `App::navigate` resolves a link target through guards before
-pushing the final location (or replacing on redirect).
+pushing the final location (or replacing on redirect). `visit` records a `Replace` when a guard
+redirect changes the entered target (route, query, or fragment); hosts apply it with
+`HostedApp::visit_and_flush` at startup and flush after each history event, so the recorded location
+never stays at a denied URL.
 
-Guard functions return `sundae::Guard<Route>`. A guard `NotFound` clears the mounted tree
-to the app not-found state; a redirect loop records the attempted route chain in `guard_loop()`.
+Guard functions return `sundae::Guard<Route>`: `Allow`, `Redirect(Route)` (preserves the current
+query and fragment), `RedirectTo(NavTarget<Route>)` (explicit route, query, and fragment), or
+`NotFound`. A guard `NotFound` clears the mounted tree to the app not-found state; a redirect loop
+records the attempted route chain in `guard_loop()`. The evaluation closure passed to
+`resolve_guards` receives the candidate route plus the current query string and fragment, and
+`GuardResolution::Allowed` carries the final `NavTarget`.
+
+Return-to flows use `RedirectTo` with a query parameter rather than hidden router memory. The guard
+builds the target from `RouteInfo::location()`, and the redirect target parses the parameter back
+with the generated `Route::parse_target(target) -> Result<NavTarget<Route>, MatchError>` before
+issuing a typed command:
+
+```rust
+// guard
+Guard::RedirectTo(NavTarget::new(Route::LoginPage).with_param("next", &info.location()))
+
+// login page after reading Query<LoginQuery { next: Option<String> }>
+let target = Route::parse_target(next)?;
+Cmd::batch([
+    Cmd::send(state::Message::SignIn { name }),
+    Cmd::replace_to(target),
+])
+```
+
+`Route::parse_target` runs the generated route matcher, decodes typed captures, and preserves the
+raw query and fragment; invalid or tampered targets are ordinary `MatchError`s.
 Each page and layout `init`/`update` call receives a private extractor context exposing the shared
 type, matched captures, query, route metadata, wildcard tail, and mounted ancestor layouts for
 `Scope` handles. Upstream messages drain synchronously in emission order, and task results
@@ -154,9 +182,15 @@ The exact API is illustrative, but the three channels are distinct:
   never performs a runtime lookup. An ancestor message is not a direct call into another reducer
   from the page’s update.
 - **Navigation** asks the router to push, replace, go back, or navigate to a typed route. A command
-  carries at most one intent. `Cmd::try_batch` returns a typed conflict error if combined commands
-  disagree; `Cmd::batch` panics in debug builds with the call site and keeps the first intent in
-  resolution order in release builds.
+  carries at most one intent. `Cmd::push(route)` and `Cmd::replace(route)` preserve the current
+  query string and fragment; `Cmd::push_to(target)` and `Cmd::replace_to(target)` take a
+  `NavTarget<Route>` (route plus explicit query and fragment) and replace them, where an absent
+  query or fragment clears it. `NavTarget::with_query` sets a raw query, `with_param` appends a
+  percent-encoded pair, and `with_fragment` sets the fragment. A page can therefore change its own
+  query/fragment without leaving the typed route table; a query-only change keeps the page and
+  layouts mounted. `Cmd::try_batch` returns a typed conflict error if combined commands disagree;
+  `Cmd::batch` panics in debug builds with the call site and keeps the first intent in resolution
+  order in release builds.
 
 All channels are values. A task runs only after the synchronous state transition has completed.
 

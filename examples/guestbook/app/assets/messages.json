@@ -1,0 +1,7 @@
+{
+  "messages": [
+    { "id": 1, "author": "Ada", "text": "First fetched message from app-owned static assets." },
+    { "id": 2, "author": "Grace", "text": "Serve this file at /assets/messages.json so nested routes can load it." },
+    { "id": 3, "author": "Linus", "text": "The wall is rendered from data fetched at runtime, not embedded in wasm." }
+  ]
+}

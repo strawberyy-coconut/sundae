@@ -28,7 +28,7 @@ pub fn routes(input: TokenStream) -> TokenStream {
 fn expand_routes(input: TokenStream2) -> syn::Result<TokenStream2> {
     let parsed: ast::RoutesInput = syn::parse2(input)?;
     let facade = facade_path()?;
-    let table = validate::validate(parsed, &facade)?;
+    let table = validate::validate(parsed)?;
     Ok(expand::expand(&table, &facade))
 }
 

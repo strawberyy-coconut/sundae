@@ -19,10 +19,11 @@ pub use sundae_core::{
     HasCaptures, HasLayout, HasPathTail, HasQuery, HasRouteInfo, HasShared, History, HistoryAction,
     HistoryEvent, HostedApp, InitNavigationLimitExceeded, InstanceId, InstanceIdAllocator,
     InstanceKey, InstanceSet, LayoutOwner, LiveInstance, MAX_GUARD_REDIRECTS,
-    MAX_INIT_NAVIGATION_HOPS, MemoryHistory, Nav, NavAccumulator, NavConflict, NodeId, NodeKind,
-    Path, Query, QueryError, RedirectLoop, RouteChain, RouteInfo, RouteNode, RouteTree, RuntimeApp,
-    Scope, Subscription, Task, TransitionOutcome, TransitionPlan, TreeError, TurnEffects,
-    UpstreamFromLayout, UpstreamTarget, drain_upstream, plan_transition, resolve_guards, run_turn,
+    MAX_INIT_NAVIGATION_HOPS, MemoryHistory, Nav, NavAccumulator, NavConflict, NavTarget, NodeId,
+    NodeKind, Path, Query, QueryError, RedirectLoop, RouteChain, RouteInfo, RouteNode, RouteTree,
+    RuntimeApp, Scope, Subscription, Task, TransitionOutcome, TransitionPlan, TreeError,
+    TurnEffects, UpstreamFromLayout, UpstreamTarget, drain_upstream, plan_transition,
+    resolve_guards, run_turn,
 };
 pub use sundae_macros::{layout, page, routes};
 pub use sundae_routing::{

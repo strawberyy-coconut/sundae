@@ -1,0 +1,3 @@
+Ledger is the custom-driver validation app.
+Its driver crate lives under examples/ledger/driver, depends only on the public sundae facade and iced, and provides the host loop, typed Config, and a file-persisted History implementation.
+This text is embedded at compile time with include_str!.

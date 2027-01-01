@@ -135,10 +135,11 @@ choose one. Entries with the same effective shape or with no deterministic prece
 when the tree is expanded, not resolved by declaration order.
 
 Query strings and fragments are not part of route identity. They do not select a different page or
-remount a layout. The raw query and fragment are route context and are preserved on navigation
-unless the host explicitly supplies new ones. A typed `Query<T>` extractor is built from serde
-with a URL-form codec and returns a `Result`; a parse failure is ordinary page data, not a route
-miss. Query data belongs to the current location, not to app shared state.
+remount a layout. The raw query and fragment are route context and are preserved by
+`Cmd::push(route)` / `Cmd::replace(route)`; `Cmd::push_to(NavTarget)` / `Cmd::replace_to(NavTarget)`
+set them explicitly and clear any part the target omits. A typed `Query<T>` extractor is built from
+serde with a URL-form codec and returns a `Result`; a parse failure is ordinary page data, not a
+route miss. Query data belongs to the current location, not to app shared state.
 
 ## Matching and validation
 
@@ -173,6 +174,8 @@ The macro sees the complete tree and generates:
 
 - a closed `Route` value enum with flat CamelCase variants named from the page module path;
 - generated constructors and `path()` for reverse routing, requiring every typed parameter;
+- generated `Route::parse_target(target) -> Result<NavTarget<Route>, MatchError>`, the inverse of
+  `path()` plus raw query and fragment, used to decode return targets and other stored locations;
 - matching from a normalized path to a route plus typed captures;
 - the ordered layout chain for each route;
 - instance keys for every layout and page, including which captures identify that instance;
@@ -224,8 +227,10 @@ page state, or decide whether navigation is allowed.
 
 A page or layout requests navigation through a typed `Nav` intent returned in a command:
 
-- `Push(route)` adds a history entry;
-- `Replace(route)` replaces the current entry;
+- `Push(route)` adds a history entry, preserving the current query and fragment;
+- `Replace(route)` replaces the current entry, preserving the current query and fragment;
+- `PushTo(NavTarget)` and `ReplaceTo(NavTarget)` add or replace using an explicit route, query
+  string, and fragment; absent query/fragment parts clear the current ones;
 - `Back` and `Forward` ask the `History` implementation to move and wait for the resulting history event;
 - `None` does nothing.
 
@@ -234,7 +239,8 @@ one intent may be produced; a second distinct intent is a programming error hand
 [Runtime](runtime.md). The router resolves the target location, evaluates guards with current state,
 and only then updates the history and the active tree. Browser-initiated history changes and link
 activations enter through the same resolution path. A redirect is a replace, so it does not leave
-the denied location in the back stack.
+the denied location in the back stack. `visit` records a `Replace` when a guard redirect changes the
+entered target; hosts flush it at startup with `HostedApp::visit_and_flush(history)`.
 
 ## Instance lifetime and stale results
 
@@ -267,9 +273,14 @@ to a still-mounted layout or app shared state, where its owner decides when it i
 
 A guard is a synchronous policy check attached to a scope, layout, or page entry. It receives
 read-only extractors for shared state, mounted ancestor layout handles, and matched route values,
-and returns `Allow`, `Redirect(Route)`, or `NotFound`. Guards run after synchronous state updates
-and before the target subtree is mounted or unmounted. There is no in-place deny outcome; a
-rendered denial is state owned by a layout or page. The guard contract and loops are described in
+and returns `Allow`, `Redirect(Route)`, `RedirectTo(NavTarget<Route>)`, or `NotFound`. `Redirect`
+replaces the route while preserving the current query and fragment; `RedirectTo` supplies an
+explicit target. Guards run after synchronous state updates and before the target subtree is
+mounted or unmounted. There is no in-place deny outcome; a rendered denial is state owned by a
+layout or page. For return-to flows a guard redirects to the login route with a `next` parameter
+built from `RouteInfo::location()`; the login page decodes it with `Route::parse_target` and
+replaces itself with the typed target via `Cmd::replace_to` after sign-in. Keeping the target in the
+URL makes the flow reload-safe on the web. The guard contract and loops are described in
 [Layouts](layouts.md).
 
 Not-found is an app-level state, not a page under the route tree. Redirect chains are resolved before

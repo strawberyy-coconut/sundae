@@ -17,6 +17,6 @@ pub use browser_history::{BrowserHistoryBackend, MemoryHistoryBackend, WebHistor
 #[cfg(target_arch = "wasm32")]
 pub use browser_window::BrowserWindowBackend;
 #[cfg(target_arch = "wasm32")]
-pub use host::{iced, run, run_app, run_with_subscription};
+pub use host::{WebConfig, iced, run, run_app, run_with_subscription};
 #[cfg(target_arch = "wasm32")]
 pub use wasm_bindgen::prelude::wasm_bindgen;

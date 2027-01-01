@@ -473,7 +473,7 @@ mod app {
 
     pub mod user_posts {
         use super::Cmd;
-        use sundae::{Path, Query, RouteInfo, Scope};
+        use sundae::{NavTarget, Path, Query, RouteInfo, Scope};
 
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Page {
@@ -489,6 +489,7 @@ mod app {
             Increment,
             Back,
             Forward,
+            ChangeQuery,
         }
 
         #[sundae::page]
@@ -544,6 +545,15 @@ mod app {
                     }
                     Message::Back => return Cmd::back(),
                     Message::Forward => return Cmd::forward(),
+                    Message::ChangeQuery => {
+                        return Cmd::push_to(
+                            NavTarget::new(super::Route::UserPostsPage {
+                                id: super::UserId(state.user_id),
+                            })
+                            .with_param("tab", "changed")
+                            .with_fragment("bottom"),
+                        );
+                    }
                 }
                 Cmd::none()
             }
@@ -888,6 +898,40 @@ fn generated_app_mounts_layouts_pages_and_resolves_extractors() {
     assert!(app.layout_users_layout().is_none());
     assert!(app.page_user_posts_page().is_none());
     assert!(app.page_home_page().is_some());
+}
+
+#[test]
+fn generated_app_push_to_sets_query_and_fragment_without_remounting() {
+    let mut app = App::new(Shared::default());
+    let mut history = MemoryHistory::new("/");
+    app.update(state::Message::Session(session::Message::SignIn(7)))
+        .unwrap();
+    app.visit("/users/7/posts?tab=posts&page=2#top").unwrap();
+    app.flush_history(&mut history);
+
+    let page_id = app.page_id().unwrap();
+    let layout_ids = app.layout_ids();
+    let effects = app
+        .update(posts_message(user_posts::Message::ChangeQuery))
+        .unwrap();
+    assert_eq!(
+        effects.history_action(),
+        Some(&HistoryAction::Push(
+            "/users/7/posts?tab=changed#bottom".to_owned()
+        ))
+    );
+    app.flush_history(&mut history);
+    assert_eq!(history.current_path(), "/users/7/posts?tab=changed#bottom");
+    assert_eq!(
+        app.location().as_deref(),
+        Some("/users/7/posts?tab=changed#bottom")
+    );
+
+    // A query/fragment-only target keeps the page and layouts mounted.
+    assert_eq!(app.page_id(), Some(page_id));
+    assert_eq!(app.layout_ids(), layout_ids);
+    assert_eq!(app.page_user_posts_page().unwrap().user_id, 7);
+    assert!(app.view().is_some());
 }
 
 #[test]

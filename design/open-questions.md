@@ -64,8 +64,11 @@ Settled calls are indexed in [Decisions](decisions.md).
 - **Workspace paths.** The driver crates live under `crates/sundae-drivers/`. Moving them into a
   separate directory is cosmetic; keep unless the workspace grows.
 - **Static files for web apps.** Applications own their static files and hosting document (D70,
-  D80); whether a documented convention or companion tool is worth adding will follow real
-  applications.
+  D80); the Guestbook validation app's `build.sh` and `serve.py` are the reference (D84). Whether a
+  companion tool is worth adding will follow real applications.
+- **Web asset base paths.** Fetched assets use root-absolute URLs in the validation app so nested
+  routes resolve them; serving under a sub-path needs an app-owned base-path convention. Deferred
+  until a real deployment needs it.
 
 ## Drivers
 

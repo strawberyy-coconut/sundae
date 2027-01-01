@@ -1,4 +1,7 @@
 //! `/notes` — note list page.
+//!
+//! Validation focus: form state and validation errors live in the page, while
+//! accepted notes are sent to the root state scope.
 
 use sundae::widget::{button, column, container, row, text, text_input};
 use sundae::{Subscription, View};
@@ -8,9 +11,13 @@ use crate::routes::Cmd;
 use crate::routes::Route;
 use crate::routes::state;
 
+/// Maximum accepted title length.
+pub const MAX_TITLE_LEN: usize = 60;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
     pub draft: String,
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +27,20 @@ pub enum Message {
     Open(u64),
     TogglePin(u64),
     Delete(u64),
+}
+
+/// Validate a draft title, returning the trimmed title or an error message.
+pub fn validate_title(draft: &str) -> Result<String, String> {
+    let title = draft.trim();
+    if title.is_empty() {
+        return Err("A note needs a title.".to_owned());
+    }
+    if title.chars().count() > MAX_TITLE_LEN {
+        return Err(format!(
+            "Titles must be {MAX_TITLE_LEN} characters or fewer."
+        ));
+    }
+    Ok(title.to_owned())
 }
 
 #[sundae::page]
@@ -32,16 +53,20 @@ impl Page {
         match message {
             Message::DraftChanged(value) => {
                 state.draft = value;
+                state.error = None;
                 Cmd::none()
             }
-            Message::SubmitDraft => {
-                let title = state.draft.trim().to_owned();
-                if title.is_empty() {
-                    return Cmd::none();
+            Message::SubmitDraft => match validate_title(&state.draft) {
+                Ok(title) => {
+                    state.draft.clear();
+                    state.error = None;
+                    Cmd::send(crate::routes::state::Message::Add { title })
                 }
-                state.draft.clear();
-                Cmd::send(crate::routes::state::Message::Add { title })
-            }
+                Err(error) => {
+                    state.error = Some(error);
+                    Cmd::none()
+                }
+            },
             Message::Open(id) => Cmd::push(Route::ReaderPage { id }),
             Message::TogglePin(id) => Cmd::send(crate::routes::state::Message::TogglePin(id)),
             Message::Delete(id) => Cmd::send(crate::routes::state::Message::Delete(id)),
@@ -62,9 +87,13 @@ impl Page {
             .into();
 
         let mut children: Vec<View<Message>> = vec![
-            text("Add a note above, then open it to pin or delete it.").into(),
+            text("Add a note above, then open it to pin or delete it. Empty or overlong titles show a validation error here instead of reaching shared state.").into(),
             row([input, add]).spacing(8).into(),
         ];
+
+        if let Some(error) = &page.error {
+            children.push(text(format!("Validation error: {error}")).into());
+        }
 
         if notebook.entries().is_empty() {
             children.push(text("No notes in the notebook yet.").into());
@@ -91,5 +120,17 @@ impl Page {
         }
 
         container(column(children).spacing(8)).padding(16).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_and_overlong_titles_are_rejected() {
+        assert!(validate_title("   ").is_err());
+        assert!(validate_title(&"x".repeat(MAX_TITLE_LEN + 1)).is_err());
+        assert_eq!(validate_title("  hello  ").unwrap(), "hello");
     }
 }

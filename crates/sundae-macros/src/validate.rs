@@ -120,7 +120,7 @@ struct Context {
     parent: Parent,
 }
 
-pub(crate) fn validate(input: RoutesInput, facade: &TokenStream) -> syn::Result<Table> {
+pub(crate) fn validate(input: RoutesInput) -> syn::Result<Table> {
     if input.items.is_empty() {
         return Err(syn::Error::new(
             Span::call_site(),
@@ -128,7 +128,7 @@ pub(crate) fn validate(input: RoutesInput, facade: &TokenStream) -> syn::Result<
         ));
     }
 
-    let mut builder = Builder::new(facade.clone());
+    let mut builder = Builder::new();
     let context = Context {
         prefix: Pattern::root(),
         captures: Vec::new(),
@@ -185,7 +185,6 @@ fn validate_root(decl: &crate::ast::RootDecl) -> syn::Result<RootInfo> {
 }
 
 struct Builder {
-    facade: TokenStream,
     probe: Probe,
     probe_sources: HashMap<String, String>,
     routes: Vec<RouteInfo>,
@@ -200,7 +199,7 @@ struct Builder {
 }
 
 impl Builder {
-    fn new(facade: TokenStream) -> Self {
+    fn new() -> Self {
         let mut seen_types = HashMap::new();
         let call_site = Span::call_site();
         seen_types.insert("Route".to_owned(), call_site);
@@ -209,7 +208,6 @@ impl Builder {
         seen_types.insert("Cmd".to_owned(), call_site);
         seen_types.insert("__sundae".to_owned(), call_site);
         Self {
-            facade,
             probe: Probe::new(),
             probe_sources: HashMap::new(),
             routes: Vec::new(),

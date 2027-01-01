@@ -1,0 +1,11 @@
+[package]
+name = "ledger-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+futures.workspace = true
+sundae = { path = "../../../crates/sundae" }
+
+[lints]
+workspace = true

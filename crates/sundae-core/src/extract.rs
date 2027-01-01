@@ -194,6 +194,26 @@ impl<'a> RouteInfo<'a> {
             fragment: target.fragment,
         }
     }
+
+    /// Rebuild the full canonical location string: path, optional `?query`,
+    /// and optional `#fragment`.
+    ///
+    /// Guards use this to carry the attempted location into a redirect target,
+    /// for example as a `next` query parameter on the login route.
+    pub fn location(&self) -> String {
+        let mut location = self.path.to_owned();
+        if let Some(query) = self.query
+            && !query.is_empty()
+        {
+            location.push('?');
+            location.push_str(query);
+        }
+        if let Some(fragment) = self.fragment {
+            location.push('#');
+            location.push_str(fragment);
+        }
+        location
+    }
 }
 
 impl<'a, C: HasRouteInfo> Extractor<'a, C> for RouteInfo<'a> {
